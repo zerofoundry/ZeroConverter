@@ -7,4 +7,8 @@ export const navigationGateway = {
   takeSettingsRequest: () => transportInvoke<string | null>("take_settings_request"),
   onOpenSettings: (handler: (section: string) => void) =>
     listen<string>("settings://open", (event) => handler(event.payload)),
+  /** Whether the backend asked to open the Activity Log before the window was listening. */
+  takeActivityRequest: () => transportInvoke<boolean>("take_activity_request"),
+  onOpenActivity: (handler: () => void) =>
+    listen("activity://open", () => handler()),
 };

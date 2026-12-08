@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import i18n from "../i18n";
-import { receiptGateway, type NotificationPrefs, type Receipt } from "../platform/tauri/receiptGateway";
+import { navigationGateway } from "../platform/tauri/navigationGateway";
+import {
+  receiptGateway,
+  type ActivityEntry,
+  type NotificationPrefs,
+  type Receipt,
+  type ReceiptTone,
+} from "../platform/tauri/receiptGateway";
 
-export type { NotificationPrefs, Receipt };
+export type { ActivityEntry, NotificationPrefs, Receipt, ReceiptTone };
 
 export const NOTIFICATION_SOUNDS = [
   { id: "silver" },
@@ -44,8 +51,98 @@ export function notifyDesktop(receipt: Receipt) {
 export const receiptPage = {
   current: receiptGateway.current,
   painted: receiptGateway.painted,
+  setHover: receiptGateway.setHover,
+  dismiss: receiptGateway.dismiss,
+  openLog: receiptGateway.openLog,
   onShow: receiptGateway.onShow,
 };
+
+/**
+ * Recent desktop notifications and background errors kept by the Rust side.
+ * Tracks unread warnings/failures since the user last opened the Activity dialog.
+ */
+export function useActivityLog(open: boolean) {
+  const [entries, setEntries] = useState<ActivityEntry[]>([]);
+  const [lastSeenId, setLastSeenId] = useState<number>(0);
+
+  const refresh = useCallback(() => {
+    receiptGateway
+      .activityList()
+      .then((list) => setEntries(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    refresh();
+    try {
+      receiptGateway
+        .onActivityUpdated(() => {
+          if (!disposed) refresh();
+        })
+        .then((fn) => (disposed ? fn() : (unlisten = fn)))
+        .catch(() => {});
+    } catch {
+      /* not running inside Tauri */
+    }
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (open && entries.length > 0) {
+      setLastSeenId((prev) => Math.max(prev, entries[0].id));
+    }
+  }, [open, entries]);
+
+  const clear = useCallback(() => {
+    receiptGateway
+      .activityClear()
+      .then(() => setEntries([]))
+      .catch(() => {});
+  }, []);
+
+  const unreadIssues = entries.filter(
+    (e) => e.id > lastSeenId && (e.tone === "warning" || e.tone === "failure"),
+  );
+  const unreadTone: "failure" | "warning" | null = unreadIssues.some((e) => e.tone === "failure")
+    ? "failure"
+    : unreadIssues.length > 0
+      ? "warning"
+      : null;
+
+  return { entries, unreadCount: unreadIssues.length, unreadTone, clear, refresh };
+}
+
+/** Opens the Activity dialog when the user clicks a desktop notification card. */
+export function useActivityRequests(open: () => void) {
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    navigationGateway
+      .takeActivityRequest()
+      .then((wanted) => wanted && !disposed && open())
+      .catch(() => {});
+    try {
+      navigationGateway
+        .onOpenActivity(() => {
+          navigationGateway.takeActivityRequest().catch(() => {});
+          open();
+        })
+        .then((fn) => (disposed ? fn() : (unlisten = fn)))
+        .catch(() => {});
+    } catch {
+      /* not running inside Tauri */
+    }
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [open]);
+}
 
 interface SummaryLike {
   status: string;

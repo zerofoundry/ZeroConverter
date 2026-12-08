@@ -17,6 +17,7 @@
     }
   },
   "window": {
+    "activity": "Atividade",
     "settings": "Configurações",
     "minimize": "Minimizar",
     "maximize": "Maximizar",
@@ -522,5 +523,21 @@
     "scanNow": "Converter arquivos existentes agora",
     "scanStarted": "Verificando…",
     "notWatchedTitle": "Não é possível monitorar esta pasta agora: ela pode estar em uma unidade desconectada ou inacessível na rede. O ZeroConverter continua tentando automaticamente."
+  },
+  "receipt": {
+    "dismiss": "Dispensar notificação",
+    "clickForDetails": "Clique para ver a mensagem completa em Atividade"
+  },
+  "activity": {
+    "title": "Atividade",
+    "close": "Fechar atividade",
+    "filterAll": "Tudo",
+    "filterIssues": "Problemas",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copyAll": "Copiar tudo",
+    "clear": "Limpar",
+    "emptyTitle": "Nenhuma atividade ainda",
+    "emptyBody": "Conversões em segundo plano, pastas monitoradas e erros aparecem aqui na íntegra."
   }
 }

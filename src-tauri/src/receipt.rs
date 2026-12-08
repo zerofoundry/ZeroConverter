@@ -1,29 +1,37 @@
 // ==============================================================================
 // OWNERSHIP:
-//   Desktop notifications: a small card in the bottom-right corner of the
-//   screen the user is on, over other apps, with a completion sound.
-//   One hidden, click-through window is reused; cards show one at a time.
+//   Desktop notifications: a compact, dynamically sized card in the
+//   bottom-right corner of the screen the user is on, over other apps, with a
+//   completion sound and an in-memory Activity Log ring buffer so every
+//   conversion notice and error remains readable and copyable in full.
 // ==============================================================================
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 
 const LABEL: &str = "receipt";
-/// Card size and its distance from the work-area corner, in logical pixels.
-const WIDTH: f64 = 390.0;
-const HEIGHT: f64 = 158.0;
+/// Card width and height bounds in logical pixels.
+const WIDTH: f64 = 396.0;
+const DEFAULT_HEIGHT: f64 = 148.0;
+const MIN_HEIGHT: f64 = 104.0;
+const MAX_HEIGHT: f64 = 280.0;
 const MARGIN: f64 = 16.0;
 /// Transparent space around the card inside the window. WebView2 rounds its
 /// drawing surface up to whole device-independent pixels, so at fractional
 /// scales (125 %, 150 %) it can overhang the window by a pixel on the right
 /// and bottom; an edge-to-edge card loses its border there.
 const GUTTER: f64 = 2.0;
-const VISIBLE_FOR: Duration = Duration::from_secs(4);
+const SUCCESS_VISIBLE_FOR: Duration = Duration::from_secs(4);
+const ISSUE_VISIBLE_FOR: Duration = Duration::from_secs(8);
+const HOVER_RELEASE_GRACE: Duration = Duration::from_millis(1600);
 /// The page must paint the new card before the window is shown.
 const PAINT_DEADLINE: Duration = Duration::from_secs(3);
 const QUEUE_LIMIT: usize = 4;
+/// Maximum number of recent notifications kept in the in-memory Activity Log.
+pub const MAX_ACTIVITY_ENTRIES: usize = 200;
 
 /// The ZeroFoundry notification sounds.
 pub const SOUNDS: &[(&str, &[u8])] = &[
@@ -69,9 +77,83 @@ pub struct NotificationPrefs {
     pub volume: u8,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ActivityEntry {
+    pub id: u64,
+    pub timestamp_ms: u64,
+    pub tone: Tone,
+    pub title: String,
+    pub body: String,
+}
+
+#[derive(Default)]
+struct ActivityLog {
+    next_id: u64,
+    entries: VecDeque<ActivityEntry>,
+}
+
+impl ActivityLog {
+    fn record(&mut self, receipt: &Receipt, timestamp_ms: u64) -> ActivityEntry {
+        self.next_id = self.next_id.saturating_add(1);
+        let entry = ActivityEntry {
+            id: self.next_id,
+            timestamp_ms,
+            tone: receipt.tone,
+            title: receipt.title.clone(),
+            body: receipt.body.clone(),
+        };
+        self.entries.push_front(entry.clone());
+        while self.entries.len() > MAX_ACTIVITY_ENTRIES {
+            self.entries.pop_back();
+        }
+        entry
+    }
+
+    fn list(&self) -> Vec<ActivityEntry> {
+        self.entries.iter().cloned().collect()
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
+static ACTIVITY: OnceLock<Mutex<ActivityLog>> = OnceLock::new();
+
+fn activity_log() -> &'static Mutex<ActivityLog> {
+    ACTIVITY.get_or_init(|| Mutex::new(ActivityLog::default()))
+}
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis().min(u128::from(u64::MAX)) as u64)
+}
+
+fn visible_duration(tone: Tone) -> Duration {
+    match tone {
+        Tone::Success => SUCCESS_VISIBLE_FOR,
+        Tone::Warning | Tone::Failure => ISSUE_VISIBLE_FOR,
+    }
+}
+
+fn clamp_height(height: Option<f64>) -> f64 {
+    match height {
+        Some(h) if h.is_finite() => h.ceil().clamp(MIN_HEIGHT, MAX_HEIGHT),
+        _ => DEFAULT_HEIGHT,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CardControl {
+    Hover(bool),
+    Dismiss,
+}
+
 struct Shared {
     queue: Sender<Receipt>,
-    painted: Sender<()>,
+    painted: Sender<Option<f64>>,
+    controls: Sender<CardControl>,
     pending: std::sync::atomic::AtomicUsize,
     current: Mutex<Option<Receipt>>,
 }
@@ -86,7 +168,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         tauri::WebviewUrl::App("index.html#/receipt".into()),
     )
     .title("ZeroConverter")
-    .inner_size(WIDTH + 2.0 * GUTTER, HEIGHT + 2.0 * GUTTER)
+    .inner_size(WIDTH + 2.0 * GUTTER, DEFAULT_HEIGHT + 2.0 * GUTTER)
     .decorations(false)
     .transparent(true)
     .shadow(false)
@@ -96,27 +178,45 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     .focused(false)
     .focusable(false)
     .visible(false)
-    .build()?
-    .set_ignore_cursor_events(true)?;
+    .build()?;
 
     let (queue, jobs) = mpsc::channel();
     let (painted, paints) = mpsc::channel();
+    let (controls_tx, controls_rx) = mpsc::channel();
     let _ = SHARED.set(Shared {
         queue,
         painted,
+        controls: controls_tx,
         pending: Default::default(),
         current: Mutex::new(None),
     });
     let app = app.clone();
     std::thread::Builder::new()
         .name("zc-receipt".into())
-        .spawn(move || worker(app, jobs, paints))
+        .spawn(move || worker(app, jobs, paints, controls_rx))
         .map(|_| ())
         .map_err(tauri::Error::from)
 }
 
-/// Queues a card. Dropped when notifications are off or four are waiting.
+/// Records the event in the Activity Log and queues a desktop notification card.
+/// Activity entries are always recorded even if desktop popups are disabled or full.
 pub fn show(app: &AppHandle, receipt: Receipt) {
+    show_inner(app, receipt, true);
+}
+
+/// Shows a preview notification card without adding a fake entry to the Activity Log.
+pub fn show_preview(app: &AppHandle, receipt: Receipt) {
+    show_inner(app, receipt, false);
+}
+
+fn show_inner(app: &AppHandle, receipt: Receipt, record_activity: bool) {
+    if record_activity {
+        let entry = activity_log()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .record(&receipt, now_epoch_ms());
+        let _ = app.emit_to("main", "activity://updated", entry);
+    }
     if !prefs(app).enabled {
         return;
     }
@@ -129,16 +229,53 @@ pub fn show(app: &AppHandle, receipt: Receipt) {
     let _ = shared.queue.send(receipt);
 }
 
+/// Returns recent activity entries, newest first.
+pub fn activity_list() -> Vec<ActivityEntry> {
+    activity_log()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .list()
+}
+
+/// Clears all entries from the in-memory Activity Log.
+pub fn activity_clear(app: &AppHandle) {
+    activity_log()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    let _ = app.emit_to("main", "activity://updated", ());
+}
+
 /// The card the page should draw now (asked for once the page loads).
 pub fn current() -> Option<Receipt> {
     SHARED.get()?.current.lock().ok()?.clone()
 }
 
-/// The page drew the current card.
-pub fn painted() {
+/// The page drew the current card, optionally reporting its measured logical height.
+pub fn painted(height: Option<f64>) {
     if let Some(shared) = SHARED.get() {
-        let _ = shared.painted.send(());
+        let _ = shared.painted.send(height);
     }
+}
+
+/// Pauses or resumes the active card's auto-hide timer while hovered.
+pub fn set_hover(hovered: bool) {
+    if let Some(shared) = SHARED.get() {
+        let _ = shared.controls.send(CardControl::Hover(hovered));
+    }
+}
+
+/// Dismisses the currently visible card immediately.
+pub fn dismiss() {
+    if let Some(shared) = SHARED.get() {
+        let _ = shared.controls.send(CardControl::Dismiss);
+    }
+}
+
+/// Dismisses the active card and brings the main window forward to the Activity Log.
+pub fn open_log(app: &AppHandle) {
+    dismiss();
+    crate::tray::open_activity(app);
 }
 
 pub fn prefs(app: &AppHandle) -> NotificationPrefs {
@@ -160,7 +297,42 @@ pub fn set_prefs(app: &AppHandle, p: NotificationPrefs) -> Result<(), String> {
     })
 }
 
-fn worker(app: AppHandle, jobs: Receiver<Receipt>, paints: Receiver<()>) {
+fn wait_while_visible(controls: &Receiver<CardControl>, duration: Duration) {
+    let mut hovered = false;
+    let mut deadline = Instant::now() + duration;
+    loop {
+        let msg = if hovered {
+            match controls.recv() {
+                Ok(m) => Some(m),
+                Err(_) => return,
+            }
+        } else {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return;
+            }
+            match controls.recv_timeout(remaining) {
+                Ok(m) => Some(m),
+                Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => return,
+            }
+        };
+        match msg {
+            Some(CardControl::Hover(true)) => hovered = true,
+            Some(CardControl::Hover(false)) => {
+                hovered = false;
+                deadline = deadline.max(Instant::now() + HOVER_RELEASE_GRACE);
+            }
+            Some(CardControl::Dismiss) | None => return,
+        }
+    }
+}
+
+fn worker(
+    app: AppHandle,
+    jobs: Receiver<Receipt>,
+    paints: Receiver<Option<f64>>,
+    controls: Receiver<CardControl>,
+) {
     use std::sync::atomic::Ordering;
     let shared = SHARED.get().expect("set before the worker starts");
     for receipt in jobs {
@@ -175,25 +347,26 @@ fn worker(app: AppHandle, jobs: Receiver<Receipt>, paints: Receiver<()>) {
             continue;
         };
         while paints.try_recv().is_ok() {}
+        while controls.try_recv().is_ok() {}
         let tone = receipt.tone;
-        *shared.current.lock().unwrap() = Some(receipt.clone());
+        *shared.current.lock().unwrap_or_else(|e| e.into_inner()) = Some(receipt.clone());
         let _ = app.emit_to(LABEL, "receipt://show", receipt);
-        match paints.recv_timeout(PAINT_DEADLINE) {
-            Ok(()) => {}
+        let measured_height = match paints.recv_timeout(PAINT_DEADLINE) {
+            Ok(h) => h,
             Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => continue,
-        }
-        place(&app, &window);
+        };
+        place(&app, &window, clamp_height(measured_height));
         let _ = window.show();
         if p.sound && tone == Tone::Success {
             platform::play(sound(&p.sound_id), p.volume);
         }
-        std::thread::sleep(VISIBLE_FOR);
+        wait_while_visible(&controls, visible_duration(tone));
         let _ = window.hide();
     }
 }
 
 /// Bottom-right corner of the work area on the monitor under the cursor.
-fn place(app: &AppHandle, window: &tauri::WebviewWindow) {
+fn place(app: &AppHandle, window: &tauri::WebviewWindow, card_height: f64) {
     let monitor = app
         .cursor_position()
         .ok()
@@ -204,7 +377,7 @@ fn place(app: &AppHandle, window: &tauri::WebviewWindow) {
     let area = monitor.work_area();
     let (w, h) = (
         snap(WIDTH + 2.0 * GUTTER, scale),
-        snap(HEIGHT + 2.0 * GUTTER, scale),
+        snap(card_height + 2.0 * GUTTER, scale),
     );
     let _ = window.set_size(PhysicalSize::new(w.round() as u32, h.round() as u32));
     let inset = (MARGIN - GUTTER) * scale;
@@ -332,5 +505,51 @@ mod tests {
         assert!(peak(&quiet) * 3 < peak(&full));
         assert_eq!(with_volume(chime, 100), chime);
         assert!(samples(&with_volume(chime, 0)).iter().all(|&v| v == 0));
+    }
+
+    #[test]
+    fn activity_ring_buffer_keeps_newest_and_caps_at_limit() {
+        let mut log = ActivityLog::default();
+        for i in 0..(MAX_ACTIVITY_ENTRIES + 25) {
+            log.record(
+                &Receipt {
+                    tone: Tone::Warning,
+                    title: format!("Item {i}"),
+                    body: format!("Body {i}"),
+                },
+                i as u64,
+            );
+        }
+        let items = log.list();
+        assert_eq!(items.len(), MAX_ACTIVITY_ENTRIES);
+        assert_eq!(
+            items.first().unwrap().title,
+            format!("Item {}", MAX_ACTIVITY_ENTRIES + 24)
+        );
+        assert_eq!(items.last().unwrap().title, "Item 25");
+
+        log.clear();
+        assert!(log.list().is_empty());
+    }
+
+    #[test]
+    fn card_height_clamps_and_issues_stay_longer_than_success() {
+        assert_eq!(clamp_height(None), DEFAULT_HEIGHT);
+        assert_eq!(clamp_height(Some(f64::NAN)), DEFAULT_HEIGHT);
+        assert_eq!(clamp_height(Some(50.0)), MIN_HEIGHT);
+        assert_eq!(clamp_height(Some(182.2)), 183.0);
+        assert_eq!(clamp_height(Some(999.0)), MAX_HEIGHT);
+
+        assert!(visible_duration(Tone::Warning) > visible_duration(Tone::Success));
+        assert!(visible_duration(Tone::Failure) > visible_duration(Tone::Success));
+    }
+
+    #[test]
+    fn wait_while_visible_dismisses_immediately() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(CardControl::Dismiss).unwrap();
+        let started = Instant::now();
+        wait_while_visible(&rx, Duration::from_secs(10));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3
+
+### Added
+
+- **Activity log (12 languages):** keeps the last 200 background conversions, watched-folder notices, and errors in full (even when desktop popups are muted or rate-limited) in a new **Activity** dialog in the top bar, with an unread issue dot, All / Issues filter tabs, selectable text, and one-click Copy / Copy all.
+
+### Fixed
+
+- **WhatsApp `.ogg` (Ogg/Opus) voice notes now convert offline everywhere:** audio probing and decoding now detect Ogg/Opus streams (`OggS` + `OpusHead`) by content rather than `.opus` extension alone, and rename-to-convert accepts `.ogg`/`.oga` carrying Opus (including Windows hidden-extension renames like `voice.mp3.ogg`) while preserving deliberate `.opus` → `.ogg` (Vorbis) conversions.
+- **No more `.mp3 ↔ .ogg` rename ping-pong loops:** `rename_convert` now tracks and suppresses its own short-lived restore and swap renames before invoking the OS rename, preventing rejected (`Mismatch`, `Unknown`, `Unreadable`) or failed renames from echoing back through the drive watcher in an infinite loop.
+- **Readable, interactive desktop notification cards:** desktop cards now expand dynamically to fit long filenames and error messages without 3-line truncation, stay visible longer for warnings and errors (`8s` vs `4s`), pause auto-hide while hovered, include a `×` dismiss button, and open the **Activity** log directly when clicked.
+
 ## 0.2.2
 
 ### Fixed

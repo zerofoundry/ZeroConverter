@@ -180,6 +180,13 @@ pub fn same_format(content: &str, ext: &str) -> bool {
     content == ext || matches!((content, ext.as_str()), ("mp4", "m4a") | ("m4a", "mp4"))
 }
 
+/// True when `ext` is an honest filename extension for `content` bytes.
+/// Beyond `same_format`, `.ogg`/`.oga` is an Ogg container that commonly
+/// carries Opus streams (WhatsApp, Telegram, Discord voice notes).
+pub fn honest_extension(content: &str, ext: &str) -> bool {
+    same_format(content, ext) || (content == "opus" && canonical_ext(ext) == "ogg")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,5 +291,9 @@ mod tests {
         assert!(same_format("jpg", "jpeg"));
         assert!(same_format("mp4", "m4a"));
         assert!(!same_format("png", "webp"));
+        assert!(!same_format("opus", "ogg"));
+        assert!(honest_extension("opus", "ogg"));
+        assert!(honest_extension("opus", "oga"));
+        assert!(!honest_extension("ogg", "opus"));
     }
 }

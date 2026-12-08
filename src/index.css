@@ -963,18 +963,31 @@ html.zc-receipt-page #root {
   /* 2px gutter: the window is slightly larger than the card (see receipt.rs). */
   position: fixed;
   inset: 2px;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
-  padding: 16px 18px;
+  padding: 14px 16px;
   border: 1px solid hsl(var(--border-subtle));
   border-radius: 12px;
   background: hsl(var(--surface-1));
   color: hsl(var(--text-primary));
   font-variant-numeric: tabular-nums;
   user-select: none;
-  cursor: default;
+  cursor: pointer;
+  transition: border-color 150ms ease;
+}
+.zc-receipt:hover {
+  border-color: hsl(var(--border-strong));
+}
+.zc-receipt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 .zc-receipt-brand {
-  margin-bottom: 12px;
+  margin: 0;
   font-family: var(--font-brand);
   font-size: 10px;
   font-weight: 600;
@@ -982,8 +995,24 @@ html.zc-receipt-page #root {
   text-transform: uppercase;
   color: hsl(var(--text-tertiary));
 }
+.zc-receipt-close {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  margin: -4px -6px -4px 0;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: hsl(var(--text-tertiary));
+  cursor: pointer;
+}
+.zc-receipt-close:hover {
+  background: var(--color-hover);
+  color: hsl(var(--text-primary));
+}
 .zc-receipt-row {
   display: flex;
+  min-height: 0;
+  flex: 1;
   gap: 12px;
   align-items: flex-start;
 }
@@ -1005,9 +1034,16 @@ html.zc-receipt-page #root {
   color: hsl(var(--danger));
   background: hsl(var(--danger) / 0.12);
 }
+.zc-receipt-content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
 .zc-receipt-title {
   overflow: hidden;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -1015,13 +1051,16 @@ html.zc-receipt-page #root {
 }
 .zc-receipt-body {
   margin-top: 4px;
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.55;
   color: hsl(var(--text-secondary));
+}
+.zc-receipt-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: hsl(var(--text-tertiary));
 }
 
 /* ═══ Dialogs ═══ */

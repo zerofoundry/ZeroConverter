@@ -15,6 +15,7 @@
     }
   },
   "window": {
+    "activity": "活动记录",
     "settings": "设置",
     "minimize": "最小化",
     "maximize": "最大化",
@@ -504,5 +505,21 @@
     "scanNow": "立即转换现有文件",
     "scanStarted": "扫描中…",
     "notWatchedTitle": "当前无法监控此文件夹：它可能位于未连接的驱动器上或网络不可达。ZeroConverter 会自动持续重试。"
+  },
+  "receipt": {
+    "dismiss": "关闭通知",
+    "clickForDetails": "点击在活动记录中查看完整消息"
+  },
+  "activity": {
+    "title": "活动记录",
+    "close": "关闭活动记录",
+    "filterAll": "全部",
+    "filterIssues": "问题",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyAll": "全部复制",
+    "clear": "清空",
+    "emptyTitle": "暂无活动记录",
+    "emptyBody": "后台转换、监控文件夹事件和错误信息都会完整显示在这里，不会被截断。"
   }
 }

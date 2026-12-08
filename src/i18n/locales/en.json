@@ -16,6 +16,7 @@
     }
   },
   "window": {
+    "activity": "Activity",
     "settings": "Settings",
     "minimize": "Minimize",
     "maximize": "Maximize",
@@ -513,5 +514,21 @@
     "scanNow": "Convert existing files now",
     "scanStarted": "Scanning…",
     "notWatchedTitle": "This folder cannot be watched right now: it may be on a drive that is unplugged or unreachable on the network. ZeroConverter keeps trying automatically."
+  },
+  "receipt": {
+    "dismiss": "Dismiss notification",
+    "clickForDetails": "Click to view full message in Activity"
+  },
+  "activity": {
+    "title": "Activity",
+    "close": "Close activity",
+    "filterAll": "All",
+    "filterIssues": "Issues",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyAll": "Copy all",
+    "clear": "Clear",
+    "emptyTitle": "No activity yet",
+    "emptyBody": "Background conversions, watched folder events, and errors appear here in full so nothing gets cut off."
   }
 }

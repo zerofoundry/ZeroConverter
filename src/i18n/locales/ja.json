@@ -15,6 +15,7 @@
     }
   },
   "window": {
+    "activity": "アクティビティ",
     "settings": "設定",
     "minimize": "最小化",
     "maximize": "最大化",
@@ -504,5 +505,21 @@
     "scanNow": "既存のファイルを今すぐ変換",
     "scanStarted": "スキャン中…",
     "notWatchedTitle": "現在このフォルダーを監視できません。取り外されたドライブ上にあるか、ネットワーク上で到達できない可能性があります。ZeroConverter は自動的に再試行を続けます。"
+  },
+  "receipt": {
+    "dismiss": "通知を閉じる",
+    "clickForDetails": "クリックしてアクティビティで全文を表示"
+  },
+  "activity": {
+    "title": "アクティビティ",
+    "close": "アクティビティを閉じる",
+    "filterAll": "すべて",
+    "filterIssues": "問題",
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "copyAll": "すべてコピー",
+    "clear": "クリア",
+    "emptyTitle": "まだアクティビティはありません",
+    "emptyBody": "バックグラウンド変換、監視フォルダーのイベント、エラーの全文がここに表示されます。"
   }
 }

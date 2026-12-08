@@ -159,17 +159,33 @@ pub fn refresh(app: &AppHandle) {
 /// (`take_settings_request`): an event alone is lost if the page is still
 /// loading.
 static SETTINGS_REQUEST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static ACTIVITY_REQUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Brings the window forward with Settings open at `section`.
 pub fn open_settings(app: &AppHandle, section: &str) {
     use tauri::Emitter;
-    *SETTINGS_REQUEST.lock().unwrap() = Some(section.to_string());
+    *SETTINGS_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(section.to_string());
     show_main(app);
     let _ = app.emit_to("main", "settings://open", section);
 }
 
 pub fn take_settings_request() -> Option<String> {
-    SETTINGS_REQUEST.lock().unwrap().take()
+    SETTINGS_REQUEST
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+}
+
+/// Brings the window forward with the Activity Log dialog open.
+pub fn open_activity(app: &AppHandle) {
+    use tauri::Emitter;
+    ACTIVITY_REQUEST.store(true, Ordering::SeqCst);
+    show_main(app);
+    let _ = app.emit_to("main", "activity://open", ());
+}
+
+pub fn take_activity_request() -> bool {
+    ACTIVITY_REQUEST.swap(false, Ordering::SeqCst)
 }
 
 pub fn show_main(app: &AppHandle) {

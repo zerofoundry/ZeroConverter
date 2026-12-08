@@ -27,11 +27,7 @@ impl AudioSpec {
 }
 
 pub fn inspect(input: &Path) -> Result<AudioSpec, AppError> {
-    if input
-        .extension()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case("opus"))
-    {
+    if super::formats::opus::is_opus_input(input) {
         return super::formats::opus::inspect(input);
     }
 
@@ -142,11 +138,7 @@ pub fn stream_pcm<F>(input: &Path, mut consume: F) -> Result<(), AppError>
 where
     F: FnMut(&[f32], AudioSpec) -> Result<(), AppError>,
 {
-    if input
-        .extension()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case("opus"))
-    {
+    if super::formats::opus::is_opus_input(input) {
         return super::formats::opus::stream_decode(input, consume);
     }
 

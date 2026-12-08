@@ -6,15 +6,23 @@ import { WindowControls } from "./WindowControls";
 interface TopBarProps {
   query: string;
   onQueryChange: (q: string) => void;
+  onOpenActivity: () => void;
+  unreadActivityTone?: "warning" | "failure" | null;
   onOpenSettings: () => void;
 }
 
 /**
  * Title bar over the queue and details (the left panel runs to the top edge
- * on its own): drag area, file search in the middle, settings
+ * on its own): drag area, file search in the middle, activity, settings
  * and window buttons on the right.
  */
-export const TopBar: React.FC<TopBarProps> = ({ query, onQueryChange, onOpenSettings }) => {
+export const TopBar: React.FC<TopBarProps> = ({
+  query,
+  onQueryChange,
+  onOpenActivity,
+  unreadActivityTone,
+  onOpenSettings,
+}) => {
   const input = useRef<HTMLInputElement>(null);
   const { t } = useTranslation();
 
@@ -71,7 +79,11 @@ export const TopBar: React.FC<TopBarProps> = ({ query, onQueryChange, onOpenSett
         )}
       </div>
       <div className="relative">
-        <WindowControls onOpenSettings={onOpenSettings} />
+        <WindowControls
+          onOpenActivity={onOpenActivity}
+          unreadActivityTone={unreadActivityTone}
+          onOpenSettings={onOpenSettings}
+        />
       </div>
     </header>
   );

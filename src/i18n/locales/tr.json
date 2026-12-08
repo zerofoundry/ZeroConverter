@@ -16,6 +16,7 @@
     }
   },
   "window": {
+    "activity": "Etkinlik",
     "settings": "Ayarlar",
     "minimize": "Küçült",
     "maximize": "Büyüt",
@@ -513,5 +514,21 @@
     "scanNow": "Mevcut dosyaları şimdi dönüştür",
     "scanStarted": "Taranıyor…",
     "notWatchedTitle": "Bu klasör şu anda izlenemiyor: takılı olmayan bir sürücüde veya ağda erişilemeyen bir konumda olabilir. ZeroConverter otomatik olarak denemeyi sürdürür."
+  },
+  "receipt": {
+    "dismiss": "Bildirimi kapat",
+    "clickForDetails": "Tam mesajı Etkinlik bölümünde görmek için tıklayın"
+  },
+  "activity": {
+    "title": "Etkinlik",
+    "close": "Etkinliği kapat",
+    "filterAll": "Tümü",
+    "filterIssues": "Sorunlar",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "copyAll": "Tümünü kopyala",
+    "clear": "Temizle",
+    "emptyTitle": "Henüz etkinlik yok",
+    "emptyBody": "Arka plan dönüştürmeleri, izlenen klasör olayları ve hatalar kesilmeden burada eksiksiz görünür."
   }
 }

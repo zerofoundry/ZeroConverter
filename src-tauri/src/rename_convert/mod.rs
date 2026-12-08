@@ -11,6 +11,7 @@ pub mod apply;
 mod desktop;
 pub(crate) mod queue;
 pub mod rule;
+pub(crate) mod self_renames;
 pub(crate) mod shell_notice;
 pub mod watch;
 
@@ -287,6 +288,10 @@ impl RenameConvert {
     }
 
     fn handle(self: &Arc<Self>, app: &AppHandle, event: watch::Rename) {
+        if self_renames::consume(&event.old, &event.new) {
+            debug(&format!("self-rename {:?}; ignored", event));
+            return;
+        }
         if event.new.is_dir() {
             self.handle_folder(app, &event);
             return;
@@ -1505,7 +1510,7 @@ fn restore(
     if !matches_now() {
         return false;
     }
-    let ok = zero_fs::rename_no_replace(now, before).is_ok();
+    let ok = self_renames::rename_no_replace(now, before).is_ok();
     if ok {
         shell_notice::file_restored(now, before);
     }
@@ -1529,7 +1534,7 @@ fn rename_back(now: &Path, before: &Path) -> PathBuf {
         std::thread::sleep(EXPLORER_SETTLE);
     }
     for attempt in 0..40 {
-        match zero_fs::rename_no_replace(now, before) {
+        match self_renames::rename_no_replace(now, before) {
             Ok(()) => {
                 debug(&format!(
                     "folder renamed back after {:?} (attempt {attempt})",

@@ -28,6 +28,21 @@ fn codec_error(error: impl std::fmt::Display) -> AppError {
     AppError::Execute(format!("Ogg/Opus error: {error}"))
 }
 
+/// True when `path` carries an Ogg/Opus stream (`OggS` + `OpusHead`), even
+/// when named `.ogg` or `.oga` (e.g. WhatsApp/Telegram voice notes), or when
+/// an unreadable/malformed `.opus` file should report Opus-specific diagnostics.
+pub fn is_opus_input(path: &Path) -> bool {
+    match crate::sniff::try_sniff_file(path) {
+        Ok(Some("opus")) => true,
+        Ok(Some(_)) => false,
+        Ok(None) => path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("opus")),
+        Err(_) => false,
+    }
+}
+
 /// Opus decoder output is always 48 kHz, regardless of the original header.
 pub fn inspect(input: &Path) -> Result<pcm::AudioSpec, AppError> {
     let file = std::fs::File::open(input).map_err(|e| AppError::Io(e.to_string()))?;
@@ -375,5 +390,42 @@ mod tests {
             std::fs::metadata(&out).unwrap().len()
         };
         assert!(size(32) < size(192));
+    }
+
+    #[test]
+    fn opus_in_ogg_extension_probes_and_converts_like_whatsapp_voice_note() {
+        use crate::conversion::traits::ConverterHandler;
+        use crate::conversion::types::AssetFamily;
+        use crate::handlers::audio::{probe::probe_audio, AudioHandler};
+        use crate::test_utils::make_request;
+
+        // WhatsApp voice notes are mono Opus streams saved with a `.ogg` extension.
+        let wav = create_test_wav(1, 16_000, 200);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let whatsapp_ogg = dir.path().join("WhatsApp Ptt 2026-12-08.ogg");
+        encode(wav.path(), &whatsapp_ogg, &AudioOptions::default()).expect("encode opus");
+
+        assert!(is_opus_input(&whatsapp_ogg));
+        assert_eq!(crate::sniff::sniff_file(&whatsapp_ogg), Some("opus"));
+
+        let meta = probe_audio(&whatsapp_ogg).expect("probe opus-in-ogg");
+        assert_eq!(meta.sample_rate, 48_000);
+        assert_eq!(meta.channels, 1);
+
+        let handler = AudioHandler;
+        assert_eq!(
+            handler.probe(&whatsapp_ogg).expect("handler probe").0,
+            "ogg"
+        );
+
+        for target in ["mp3", "wav", "flac"] {
+            let out = dir.path().join(format!("voice.{target}"));
+            let req = make_request(AssetFamily::Audio, &whatsapp_ogg, &out, target, None);
+            handler.validate(&req).expect("validate opus-in-ogg");
+            let res = handler.execute(&req).expect("convert opus-in-ogg");
+            assert!(res.success, "{target}");
+            assert!(out.exists(), "{target} output exists");
+            assert!(probe_audio(&out).is_ok(), "{target} output probeable");
+        }
     }
 }

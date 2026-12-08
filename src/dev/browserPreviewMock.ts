@@ -210,6 +210,15 @@ export function installBrowserPreviewMock() {
         return null;
       case "take_settings_request":
         return null;
+      case "take_activity_request":
+        return false;
+      case "activity_list":
+        return [];
+      case "activity_clear":
+      case "receipt_set_hover":
+      case "receipt_dismiss":
+      case "receipt_open_log":
+        return null;
       case "submit_conversion_batch":
         return { job_ids: [] };
       case "update_status":

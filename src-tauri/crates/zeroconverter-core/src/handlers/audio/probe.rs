@@ -23,12 +23,9 @@ pub struct AudioMetadata {
 /// Prioritizes responsiveness over exhaustive metadata scanning.
 pub fn probe_audio(path: &Path) -> Result<AudioMetadata, AppError> {
     // Symphonia 0.5 does not decode Opus. Inspect Ogg/Opus headers with
-    // the dedicated bounded pure-Rust reader instead.
-    if path
-        .extension()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case("opus"))
-    {
+    // the dedicated bounded pure-Rust reader whenever content is Opus
+    // (including `.ogg`/`.oga` voice notes such as WhatsApp PTT) or `.opus`.
+    if super::formats::opus::is_opus_input(path) {
         let spec = super::formats::opus::inspect(path)?;
         return Ok(AudioMetadata {
             format: "audio".to_string(),

@@ -263,7 +263,7 @@ pub fn run_outcome(
 /// Puts the file back under the name it had before the rename, never over
 /// a file that took that name meanwhile (then it keeps its current name).
 pub fn restore_name(job: &Job) -> bool {
-    zero_fs::rename_no_replace(&job.current, &job.original).is_ok()
+    super::self_renames::rename_no_replace(&job.current, &job.original).is_ok()
 }
 
 /// Restores `job.current` to `job.original` only when `job.admitted_id` still
@@ -500,12 +500,13 @@ fn convert_then_swap(
     };
     if backup != job.current {
         crate::watch_folders::state::record_self_produced(&job.current, &backup);
-        zero_fs::rename_no_replace(&job.current, &backup).map_err(|e| refused(&backup, e))?;
+        super::self_renames::rename_no_replace(&job.current, &backup)
+            .map_err(|e| refused(&backup, e))?;
         *original_at = Some(backup.clone());
         // Another file may have taken the name in the instant before the
         // move: put it back and change nothing.
         if !still_ours(&backup, identity) {
-            if zero_fs::rename_no_replace(&backup, &job.current).is_ok() {
+            if super::self_renames::rename_no_replace(&backup, &job.current).is_ok() {
                 *original_at = Some(job.current.clone());
             }
             return Err(replaced());
@@ -554,7 +555,7 @@ fn undo_backup(backup: &Path, current: &Path, identity: Option<FileId>) -> Resul
             file_name(backup)
         )));
     }
-    zero_fs::rename_no_replace(backup, current)
+    super::self_renames::rename_no_replace(backup, current)
         .map_err(|_| AppError::Io(format!("the original is now named {}", file_name(backup))))
 }
 

@@ -16,6 +16,7 @@
     }
   },
   "window": {
+    "activity": "Aktivität",
     "settings": "Einstellungen",
     "minimize": "Minimieren",
     "maximize": "Maximieren",
@@ -513,5 +514,21 @@
     "scanNow": "Vorhandene Dateien jetzt konvertieren",
     "scanStarted": "Wird geprüft…",
     "notWatchedTitle": "Dieser Ordner kann gerade nicht überwacht werden: Er liegt möglicherweise auf einem getrennten Laufwerk oder ist im Netzwerk nicht erreichbar. ZeroConverter versucht es automatisch weiter."
+  },
+  "receipt": {
+    "dismiss": "Benachrichtigung schließen",
+    "clickForDetails": "Klicken, um die vollständige Meldung unter Aktivität anzuzeigen"
+  },
+  "activity": {
+    "title": "Aktivität",
+    "close": "Aktivität schließen",
+    "filterAll": "Alle",
+    "filterIssues": "Probleme",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "copyAll": "Alle kopieren",
+    "clear": "Leeren",
+    "emptyTitle": "Noch keine Aktivität",
+    "emptyBody": "Hintergrundkonvertierungen, Ereignisse überwachter Ordner und Fehler erscheinen hier vollständig."
   }
 }

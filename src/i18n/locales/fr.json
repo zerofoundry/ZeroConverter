@@ -17,6 +17,7 @@
     }
   },
   "window": {
+    "activity": "Activité",
     "settings": "Paramètres",
     "minimize": "Réduire",
     "maximize": "Agrandir",
@@ -522,5 +523,21 @@
     "scanNow": "Convertir les fichiers existants maintenant",
     "scanStarted": "Analyse…",
     "notWatchedTitle": "Ce dossier ne peut pas être surveillé pour le moment : il se trouve peut-être sur un lecteur débranché ou inaccessible sur le réseau. ZeroConverter réessaie automatiquement."
+  },
+  "receipt": {
+    "dismiss": "Fermer la notification",
+    "clickForDetails": "Cliquer pour afficher le message complet dans Activité"
+  },
+  "activity": {
+    "title": "Activité",
+    "close": "Fermer l'activité",
+    "filterAll": "Tout",
+    "filterIssues": "Problèmes",
+    "copy": "Copier",
+    "copied": "Copié",
+    "copyAll": "Tout copier",
+    "clear": "Effacer",
+    "emptyTitle": "Aucune activité pour l'instant",
+    "emptyBody": "Les conversions en arrière-plan, dossiers surveillés et erreurs s'affichent ici en entier."
   }
 }

@@ -3,7 +3,7 @@
 //   Decides whether a rename the user made means "convert this file".
 //   Pure: no file system access beyond what the caller passes in.
 // ==============================================================================
-use crate::core::sniff::{canonical_ext, same_format};
+use crate::core::sniff::{canonical_ext, honest_extension, same_format};
 use std::path::{Path, PathBuf};
 
 /// Trailing character that asks for the options window: `photo.webp+`.
@@ -300,7 +300,7 @@ pub fn decide(
         Content::Known(c) => c,
     };
     // Only honest renames: the bytes must be what the old name said.
-    if !same_format(content, &old_ext) {
+    if !honest_extension(content, &old_ext) {
         // Renaming a misnamed file to its real extension without conversion marks
         // fixes the name and stays untouched; any other target explains why.
         if meant_conversion && (hidden_marked || !same_format(content, &new_ext) || modifiers.any())
@@ -312,7 +312,17 @@ pub fn decide(
         }
         return Decision::Ignore;
     }
-    if same_format(content, &new_ext) && !mp4_audio {
+    // Hidden-extension rename (Windows Explorer with extensions hidden), e.g.
+    // `voice.ogg` (Opus bytes) -> `voice.mp3.ogg` (`old_ext == new_ext == "ogg"`).
+    if old_ext == new_ext && !modifiers.any() && !mp4_audio {
+        if let Some(h) = hidden {
+            return finish_hidden_ext(h, content, &can_route).unwrap_or(Decision::Ignore);
+        }
+    }
+    if (same_format(content, &new_ext)
+        || (old_ext == new_ext && honest_extension(content, &new_ext)))
+        && !mp4_audio
+    {
         // `photo.jpeg` → `photo.jpg` is a spelling change. Same format with
         // `+` or `@N` re-encodes (options, a smaller copy).
         return if modifiers.ask_options || modifiers.max_size.is_some() {
@@ -1078,5 +1088,88 @@ mod tests {
         for ok in ["Convert", "Icons", "COM10", "NullSet", "A"] {
             assert!(!is_reserved_dos_name(ok), "{ok}");
         }
+    }
+
+    #[test]
+    fn whatsapp_ogg_carrying_opus_converts_cleanly_without_breaking_opus_to_ogg() {
+        let known_ogg = |id: &str| ["mp3", "wav", "ogg", "opus", "png"].contains(&id);
+        let route_ogg = |src: &str, dst: &str| {
+            let audio = ["mp3", "wav", "ogg", "opus"];
+            audio.contains(&src) && audio.contains(&dst) && src != dst
+        };
+        let eval = |old: &str, new: &str, content: &str| {
+            decide(
+                Path::new(old),
+                Path::new(new),
+                Content::Known(content),
+                known_ogg,
+                route_ogg,
+            )
+        };
+
+        // WhatsApp `.ogg` (Opus bytes) -> `.mp3` converts cleanly from `opus` to `mp3`.
+        assert_eq!(
+            eval("C:/d/WhatsApp Ptt.ogg", "C:/d/WhatsApp Ptt.mp3", "opus"),
+            Decision::Convert {
+                source: "opus".into(),
+                target: "mp3".into(),
+                modifiers: Modifiers::default(),
+                final_path: "C:/d/WhatsApp Ptt.mp3".into(),
+            }
+        );
+
+        // Windows hidden extensions (`WhatsApp Ptt.ogg` -> `WhatsApp Ptt.mp3.ogg`) also converts!
+        assert_eq!(
+            eval("C:/d/WhatsApp Ptt.ogg", "C:/d/WhatsApp Ptt.mp3.ogg", "opus"),
+            Decision::Convert {
+                source: "opus".into(),
+                target: "mp3".into(),
+                modifiers: Modifiers::default(),
+                final_path: "C:/d/WhatsApp Ptt.mp3".into(),
+            }
+        );
+
+        // Renaming `.ogg` (Opus) -> `.opus` fixes the extension without lossy re-encoding.
+        assert_eq!(
+            eval("C:/d/WhatsApp Ptt.ogg", "C:/d/WhatsApp Ptt.opus", "opus"),
+            Decision::Ignore
+        );
+
+        // Ordinary same-extension rename of an Opus-in-.ogg stays ignored.
+        assert_eq!(
+            eval("C:/d/WhatsApp Ptt.ogg", "C:/d/VoiceNote.ogg", "opus"),
+            Decision::Ignore
+        );
+
+        // Deliberate `.opus` -> `.ogg` still converts Opus to Ogg Vorbis!
+        assert_eq!(
+            eval("C:/d/song.opus", "C:/d/song.ogg", "opus"),
+            Decision::Convert {
+                source: "opus".into(),
+                target: "ogg".into(),
+                modifiers: Modifiers::default(),
+                final_path: "C:/d/song.ogg".into(),
+            }
+        );
+
+        // Deliberate `.ogg` (Vorbis) -> `.opus` converts Vorbis to Opus.
+        assert_eq!(
+            eval("C:/d/song.ogg", "C:/d/song.opus", "ogg"),
+            Decision::Convert {
+                source: "ogg".into(),
+                target: "opus".into(),
+                modifiers: Modifiers::default(),
+                final_path: "C:/d/song.opus".into(),
+            }
+        );
+
+        // Truly misnamed `.ogg` (e.g. PNG bytes) still reports Mismatch.
+        assert_eq!(
+            eval("C:/d/fake.ogg", "C:/d/fake.mp3", "png"),
+            Decision::Mismatch {
+                expected: "ogg".into(),
+                actual: Some("png".into()),
+            }
+        );
     }
 }

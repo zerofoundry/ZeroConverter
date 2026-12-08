@@ -4,7 +4,7 @@ import { useSettingsRequests } from "./application/videoEngine";
 import { subscribeWindowDragDrop } from "./platform/tauri/windowGateway";
 import { useConverterStatus, useBatchConverter, PendingFile } from "./application/converterStore";
 import { useAppCapabilities } from "./application/capabilitiesStore";
-import { useBatchCompletionNotice } from "./application/notifications";
+import { useActivityLog, useActivityRequests, useBatchCompletionNotice } from "./application/notifications";
 import { useRailCollapsed } from "./application/useRailCollapsed";
 import { revealCompletedOutput, openCompletedOutput } from "./platform/tauri/osGateway";
 import { getThumbnailDebugStats, resetThumbnailDebugStats } from "./application/thumbnailService";
@@ -32,6 +32,7 @@ import { InspectorPanel } from "./components/inspector/InspectorPanel";
 import { GlobalDropOverlay } from "./components/overlay/GlobalDropOverlay";
 import { StartupScreen } from "./components/states/StartupScreen";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
+import { ActivityDialog } from "./components/activity/ActivityDialog";
 
 function App() {
   const { t } = useTranslation();
@@ -44,13 +45,21 @@ function App() {
   const [selectedJobId, _setSelectedJobId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   // A new object each time, so asking for the same page twice still opens it.
   const [settingsRequest, setSettingsRequest] = useState<{ section: string } | null>(null);
   const openSettingsAt = useCallback((section: string) => {
+    setActivityOpen(false);
     setSettingsRequest({ section });
     setSettingsOpen(true);
   }, []);
+  const openActivity = useCallback(() => {
+    setSettingsOpen(false);
+    setActivityOpen(true);
+  }, []);
   useSettingsRequests(openSettingsAt);
+  useActivityRequests(openActivity);
+  const activity = useActivityLog(activityOpen);
   const [railCollapsed, toggleRail] = useRailCollapsed();
   const [query, setQuery] = useState("");
 
@@ -193,12 +202,24 @@ function App() {
       <GlobalDropOverlay isDragging={isDragging} />
 
       {/* 🔴 Layer 2: Shell Infrastructure */}
-      <TopBar query={query} onQueryChange={setQuery} onOpenSettings={() => setSettingsOpen(true)} />
+      <TopBar
+        query={query}
+        onQueryChange={setQuery}
+        onOpenActivity={() => setActivityOpen(true)}
+        unreadActivityTone={activity.unreadTone}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         version={status?.version || "0.0.0"}
         request={settingsRequest}
+      />
+      <ActivityDialog
+        open={activityOpen}
+        onClose={() => setActivityOpen(false)}
+        entries={activity.entries}
+        onClear={activity.clear}
       />
 
       <LeftRail 
