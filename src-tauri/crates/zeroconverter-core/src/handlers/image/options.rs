@@ -37,6 +37,10 @@ pub struct ImageOptions {
     /// WebP only: `lossless` (unset) or `lossy` (at `quality`).
     #[serde(default)]
     pub webp_mode: Option<String>,
+    /// The source photo's EXIF (a TIFF block, orientation already reset),
+    /// for encoders that can carry it. Set by `execute`, never by a request.
+    #[serde(skip)]
+    pub exif: Option<Vec<u8>>,
 }
 
 impl ImageOptions {
@@ -58,6 +62,7 @@ impl Default for ImageOptions {
             dds_format: None,
             dds_mipmaps: false,
             webp_mode: None,
+            exif: None,
         }
     }
 }

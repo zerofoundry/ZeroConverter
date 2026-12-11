@@ -374,6 +374,26 @@ fn a_file_that_takes_the_name_meanwhile_is_kept() {
     assert_eq!(std::fs::read_dir(output_dir.path()).unwrap().count(), 1);
 }
 
+#[test]
+fn the_output_keeps_the_source_modified_time() {
+    let mut registry = ConverterRegistry::new();
+    registry.register(AssetFamily::Audio, Arc::new(MockHandler));
+    let input = create_test_wav(1, 44100, 100);
+    let taken = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(input.path())
+        .unwrap()
+        .set_modified(taken)
+        .unwrap();
+    let output_dir = tempfile::tempdir().unwrap();
+    let output_path = output_dir.path().join("out.mp3");
+    let req = make_request(AssetFamily::Audio, input.path(), &output_path, "mp3", None);
+    convert(&registry, &req, &ExecContext::none()).unwrap();
+    let modified = std::fs::metadata(&output_path).unwrap().modified().unwrap();
+    assert_eq!(modified, taken);
+}
+
 /// Helper: create a request using the new backend-owned naming contract.
 fn make_naming_request(
     family: AssetFamily,

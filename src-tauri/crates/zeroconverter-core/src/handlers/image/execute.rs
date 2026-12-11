@@ -207,7 +207,7 @@ pub fn execute_image_conversion_with(
         return crate::handlers::video::execute::execute_video(request, ctx);
     }
 
-    let options: ImageOptions = serde_json::from_value(request.options.clone())
+    let mut options: ImageOptions = serde_json::from_value(request.options.clone())
         .map_err(|e| AppError::Execute(format!("Invalid options: {}", e)))?;
 
     // PDF output uses a dedicated generation path — it reads the input itself,
@@ -240,6 +240,13 @@ pub fn execute_image_conversion_with(
         // The module the file's signature names decodes it.
         super::formats::decode_file(input_path)?
     };
+    let target = request.output_format.0.to_lowercase();
+    let module = super::formats::find(&target);
+    // Photos keep their date, place and camera where the output can hold them.
+    if !is_svg && module.is_some_and(|m| matches!(m.descriptor.id, "jpg" | "png" | "webp" | "avif"))
+    {
+        options.exif = super::exif::source_exif(input_path);
+    }
 
     // Apply Resizing if needed (SVG already scaled during rasterization)
     if !is_svg {
@@ -251,7 +258,6 @@ pub fn execute_image_conversion_with(
     }
 
     // Transparent SVG areas would turn black in formats without alpha.
-    let target = request.output_format.0.to_lowercase();
     if is_svg && matches!(target.as_str(), "jpg" | "jpeg" | "bmp") {
         let rgba = img.to_rgba8();
         let (w, h) = (rgba.width(), rgba.height());
@@ -261,7 +267,7 @@ pub fn execute_image_conversion_with(
     }
 
     // Every writable format is a module: it encodes to bytes, the write is shared.
-    let encode = super::formats::find(&target)
+    let encode = module
         .and_then(|m| m.encode)
         .ok_or_else(|| AppError::Execute(format!("Unsupported output format: {}", target)))?;
     let buffer = encode(&img, &options)?;
@@ -1627,7 +1633,7 @@ mod tests {
                 false,
             );
             execute_image_conversion(&req).unwrap();
-            // The output carries no EXIF, so a viewer shows these pixels as is.
+            // The output's EXIF says Orientation 1: a viewer shows these pixels as is.
             let mut decoder = ImageReader::open(&output).unwrap().into_decoder().unwrap();
             assert_eq!(
                 image::ImageDecoder::orientation(&mut decoder).unwrap(),
@@ -1644,6 +1650,83 @@ mod tests {
                 !is_red(*out.get_pixel(13, 29)),
                 "{format}: bottom-right is blue"
             );
+        }
+    }
+
+    /// A phone JPEG: Orientation 6 and a DateTime, plus an IFD1 link.
+    fn jpg_with_photo_exif() -> tempfile::NamedTempFile {
+        let mut jpeg = Vec::new();
+        image::RgbImage::from_pixel(32, 16, image::Rgb([200, 30, 30]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpeg),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        #[rustfmt::skip]
+        let tiff: Vec<u8> = [
+            &b"MM\0\x2A\0\0\0\x08"[..],
+            &[0, 2],
+            &[0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0],      // Orientation 6
+            &[0x01, 0x32, 0, 2, 0, 0, 0, 20, 0, 0, 0, 38],    // DateTime at 38
+            &[0, 0, 0, 58],                                   // IFD1 at 58
+            b"2024:05:01 12:34:56\0",
+            &[0, 0, 0, 0, 0, 0],                              // empty IFD1
+        ]
+        .concat();
+        let exif = [&b"Exif\0\0"[..], &tiff].concat();
+        let mut bytes = jpeg[..2].to_vec();
+        bytes.extend_from_slice(&[0xFF, 0xE1]);
+        bytes.extend_from_slice(&((exif.len() + 2) as u16).to_be_bytes());
+        bytes.extend_from_slice(&exif);
+        bytes.extend_from_slice(&jpeg[2..]);
+        let f = tempfile::Builder::new().suffix(".jpg").tempfile().unwrap();
+        std::fs::write(f.path(), bytes).unwrap();
+        f
+    }
+
+    #[test]
+    fn photo_exif_is_carried_with_orientation_reset() {
+        let input = jpg_with_photo_exif();
+        let dir = tempfile::tempdir().unwrap();
+        let cases = [
+            ("jpg", json!({}), image::ImageFormat::Jpeg),
+            ("png", json!({}), image::ImageFormat::Png),
+            ("webp", json!({}), image::ImageFormat::WebP),
+            (
+                "webp",
+                json!({ "webp_mode": "lossy" }),
+                image::ImageFormat::WebP,
+            ),
+        ];
+        for (i, (format, options, kind)) in cases.into_iter().enumerate() {
+            let output = dir.path().join(format!("out{i}.{format}"));
+            let mut req = make_request(
+                input.path().to_str().unwrap(),
+                output.to_str().unwrap(),
+                format,
+                90,
+                true,
+            );
+            req.options = options;
+            execute_image_conversion(&req).unwrap();
+            let mut decoder = ImageReader::with_format(
+                std::io::BufReader::new(std::fs::File::open(&output).unwrap()),
+                kind,
+            )
+            .into_decoder()
+            .unwrap();
+            let exif = image::ImageDecoder::exif_metadata(&mut decoder)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{format}: EXIF kept"));
+            assert_eq!(
+                image::metadata::Orientation::from_exif_chunk(&exif),
+                Some(image::metadata::Orientation::NoTransforms),
+                "{format}: orientation reset"
+            );
+            assert_eq!(&exif[38..58], b"2024:05:01 12:34:56\0", "{format}");
+            assert_eq!(&exif[34..38], &[0; 4], "{format}: thumbnail unlinked");
+            let img = image::DynamicImage::from_decoder(decoder).unwrap();
+            assert_eq!((img.width(), img.height()), (16, 32), "{format}: upright");
         }
     }
 
