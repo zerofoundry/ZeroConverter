@@ -21,7 +21,7 @@ pub static MODULE: ImageFormatModule = ImageFormatModule {
         can_read: true,
         can_write: false,
     },
-    sniff: isobmff::is_heic,
+    sniff,
     dimensions,
     decode: Some(decode),
     encode: None,
@@ -84,7 +84,43 @@ fn read_and_prepass(path: &Path) -> Result<(Vec<u8>, isobmff::HeicContainerInfo)
     Ok((bytes, info))
 }
 
-fn check_grid_tile_limit(info: &heic_rs::ImageInfo) -> Result<(), AppError> {
+/// HEIC brands, and plain HEIF (`mif1`) files whose brands name no codec:
+/// those are told apart by their item type once the file is read.
+fn sniff(header: &[u8]) -> bool {
+    matches!(
+        isobmff::sniff_ftyp_kind(header),
+        Some(isobmff::IsobmffKind::Heic | isobmff::IsobmffKind::GenericHeif)
+    )
+}
+
+/// What a file read as HEIF holds.
+enum Content {
+    /// HEVC (or something heic-rs reports on itself): the file's bytes.
+    Hevc(Vec<u8>, isobmff::HeicContainerInfo),
+    /// AV1 in a plain HEIF container: the AVIF reader takes it.
+    Av1,
+}
+
+fn read_content(path: &Path) -> Result<Content, AppError> {
+    let (bytes, prepass) = read_and_prepass(path)?;
+    match isobmff::heif_primary_codec(&bytes) {
+        Some(kind) if &kind == b"av01" => Ok(Content::Av1),
+        // Derivations heic-rs explains itself (`iovl`), or HEVC.
+        Some(kind) if !matches!(&kind, b"hvc1" | b"hev1" | b"grid" | b"iden" | b"iovl") => {
+            Err(AppError::Validate(format!(
+                "Unsupported HEIF: its image is coded as `{}`, which ZeroConverter cannot decode. Only HEVC (HEIC) and AV1 (AVIF) images in a HEIF file are supported.",
+                kind.escape_ascii()
+            )))
+        }
+        _ => Ok(Content::Hevc(bytes, prepass)),
+    }
+}
+
+/// Refuses what heic-rs would decode into a wrong picture, before any pixel.
+fn check_decodable(
+    ctx: &heic_rs::context::Context<'_>,
+    info: &heic_rs::ImageInfo,
+) -> Result<(), AppError> {
     if info.grid.is_some_and(|g| {
         u64::from(g.rows).saturating_mul(u64::from(g.columns)) > isobmff::MAX_GRID_TILES
     }) {
@@ -93,20 +129,76 @@ fn check_grid_tile_limit(info: &heic_rs::ImageInfo) -> Result<(), AppError> {
             isobmff::MAX_GRID_TILES
         )));
     }
+    // PQ (16) and HLG (18) need tone mapping to SDR, which is not done here:
+    // converted as if SDR, the picture comes out grey and washed out.
+    if let Some(nclx) = resolve_nclx(ctx, info.primary_item)? {
+        if matches!(nclx.transfer, 16 | 18) {
+            return Err(AppError::Validate(
+                "Unsupported HEIC: HDR images (PQ or HLG) cannot be converted yet; their colours would come out wrong. Save an SDR copy of the photo and convert that.".to_string(),
+            ));
+        }
+    }
+    // heic-rs lays the alpha plane over the picture sample for sample, so a
+    // plane of another size would be misplaced.
+    if info.has_alpha {
+        if let Some(aux) = ctx.alpha_item(info.primary_item).map_err(map_heic_error)? {
+            let aux_props = ctx.props(aux).map_err(map_heic_error)?;
+            let alpha_size = ctx.coded_size(aux, &aux_props).map_err(map_heic_error)?;
+            if alpha_size != (info.coded_width, info.coded_height) {
+                return Err(AppError::Probe(
+                    "HEIC alpha channel dimensions do not match primary image".to_string(),
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
+/// The primary item's `clap` / `irot` / `imir`, in `ipma` order, with the
+/// mirror axis corrected. heic-rs 0.1.5 reads `imir` axis 0 as a left-right
+/// swap; ISO/IEC 23008-12:2022 (and libheif, libavif) make it top-bottom.
+fn primary_transforms(
+    ctx: &heic_rs::context::Context<'_>,
+    item: u32,
+) -> Result<Vec<heic_rs::Transform>, AppError> {
+    use heic_rs::{Mirror, Transform};
+    let props = ctx.props(item).map_err(map_heic_error)?;
+    Ok(props
+        .transforms
+        .iter()
+        .map(|t| match *t {
+            Transform::Mirror(Mirror::LeftRight) => Transform::Mirror(Mirror::TopBottom),
+            Transform::Mirror(Mirror::TopBottom) => Transform::Mirror(Mirror::LeftRight),
+            other => other,
+        })
+        .collect())
+}
+
 fn dimensions(path: &Path) -> Result<(u32, u32), AppError> {
-    let (bytes, _prepass) = read_and_prepass(path)?;
+    let bytes = match read_content(path)? {
+        Content::Av1 => return (super::avif::MODULE.dimensions)(path),
+        Content::Hevc(bytes, _) => bytes,
+    };
     let info = heic_rs::probe(&bytes).map_err(map_heic_error)?;
-    check_grid_tile_limit(&info)?;
+    let ctx = heic_rs::context::Context::open(&bytes).map_err(map_heic_error)?;
+    check_decodable(&ctx, &info)?;
     Ok((info.width, info.height))
 }
 
 fn decode(path: &Path) -> Result<DynamicImage, AppError> {
-    let (bytes, prepass) = read_and_prepass(path)?;
+    let (bytes, prepass) = match read_content(path)? {
+        Content::Av1 => {
+            let avif_decode = super::avif::MODULE
+                .decode
+                .ok_or_else(|| AppError::Execute("AVIF decoding is not available".to_string()))?;
+            return avif_decode(path);
+        }
+        Content::Hevc(bytes, prepass) => (bytes, prepass),
+    };
     let info = heic_rs::probe(&bytes).map_err(map_heic_error)?;
-    check_grid_tile_limit(&info)?;
+    let ctx = heic_rs::context::Context::open(&bytes).map_err(map_heic_error)?;
+    check_decodable(&ctx, &info)?;
+    let transforms = primary_transforms(&ctx, info.primary_item)?;
 
     crate::image_limits::check_pixel_budget(&crate::image_limits::dimensions_from_pair(
         info.coded_width,
@@ -127,11 +219,14 @@ fn decode(path: &Path) -> Result<DynamicImage, AppError> {
     let options = DecodeOptions::default()
         .with_layout(layout)
         .with_max_pixels(Some(crate::image_limits::MAX_IMAGE_PIXELS))
-        .with_transforms(true)
+        // Applied below, with the mirror axis corrected.
+        .with_transforms(false)
         .with_alpha(info.has_alpha)
         .with_threads(Some(1));
 
-    let mut decoded = heic_rs::decode(&bytes, &options).map_err(map_heic_error)?;
+    let decoded = heic_rs::decode(&bytes, &options).map_err(map_heic_error)?;
+    let mut decoded =
+        heic_rs::transform::apply_all(decoded, &transforms).map_err(map_heic_error)?;
     let convert_p3 = should_convert_display_p3(&bytes, info.primary_item)?;
 
     let corrupt = || AppError::Execute("Decoded HEIC buffer size mismatch".to_string());
@@ -409,7 +504,8 @@ fn srgb_eotf(c: f32) -> f32 {
     }
 }
 
-#[inline]
+/// Exact inverse of `srgb_eotf`, used to check the tables below.
+#[cfg(test)]
 fn srgb_oetf(c: f32) -> f32 {
     if c <= 0.0031308 {
         12.92 * c
@@ -426,39 +522,66 @@ fn p3_to_srgb_linear(lr: f32, lg: f32, lb: f32) -> (f32, f32, f32) {
     (sr, sg, sb)
 }
 
-fn eotf_u8_lut() -> &'static [f32; 256] {
-    static LUT: OnceLock<[f32; 256]> = OnceLock::new();
-    LUT.get_or_init(|| {
-        let mut table = [0.0f32; 256];
-        for (i, slot) in table.iter_mut().enumerate() {
-            *slot = srgb_eotf(i as f32 / 255.0);
+/// sRGB transfer tables for one sample depth, so no sample needs `powf`.
+struct SrgbTables {
+    /// Linear light of every code.
+    linear: Vec<f32>,
+    /// Linear light halfway (in code space) between each code and the next:
+    /// the codes a linear value rounds to are those whose threshold it reaches.
+    thresholds: Vec<f32>,
+}
+
+impl SrgbTables {
+    fn new(max: u16) -> Self {
+        let m = f32::from(max);
+        Self {
+            linear: (0..=max).map(|i| srgb_eotf(f32::from(i) / m)).collect(),
+            thresholds: (0..max)
+                .map(|i| srgb_eotf((f32::from(i) + 0.5) / m))
+                .collect(),
         }
-        table
-    })
+    }
+
+    #[inline]
+    fn encode(&self, linear: f32) -> u16 {
+        // At most `max` thresholds, so the count fits the depth.
+        self.thresholds.partition_point(|&t| t <= linear) as u16
+    }
+}
+
+fn srgb_tables_u8() -> &'static SrgbTables {
+    static TABLES: OnceLock<SrgbTables> = OnceLock::new();
+    TABLES.get_or_init(|| SrgbTables::new(255))
+}
+
+fn srgb_tables_u16() -> &'static SrgbTables {
+    static TABLES: OnceLock<SrgbTables> = OnceLock::new();
+    TABLES.get_or_init(|| SrgbTables::new(65_535))
 }
 
 fn convert_display_p3_to_srgb_u8(data: &mut [u8], stride: usize) {
-    let lut = eotf_u8_lut();
+    let t = srgb_tables_u8();
     for px in data.chunks_exact_mut(stride) {
-        let lr = lut[usize::from(px[0])];
-        let lg = lut[usize::from(px[1])];
-        let lb = lut[usize::from(px[2])];
+        let lr = t.linear[usize::from(px[0])];
+        let lg = t.linear[usize::from(px[1])];
+        let lb = t.linear[usize::from(px[2])];
         let (sr, sg, sb) = p3_to_srgb_linear(lr, lg, lb);
-        px[0] = (srgb_oetf(sr).clamp(0.0, 1.0) * 255.0).round() as u8;
-        px[1] = (srgb_oetf(sg).clamp(0.0, 1.0) * 255.0).round() as u8;
-        px[2] = (srgb_oetf(sb).clamp(0.0, 1.0) * 255.0).round() as u8;
+        px[0] = t.encode(sr) as u8;
+        px[1] = t.encode(sg) as u8;
+        px[2] = t.encode(sb) as u8;
     }
 }
 
 fn convert_display_p3_to_srgb_u16(samples: &mut [u16], stride: usize) {
+    let t = srgb_tables_u16();
     for px in samples.chunks_exact_mut(stride) {
-        let lr = srgb_eotf(f32::from(px[0]) / 65_535.0);
-        let lg = srgb_eotf(f32::from(px[1]) / 65_535.0);
-        let lb = srgb_eotf(f32::from(px[2]) / 65_535.0);
+        let lr = t.linear[usize::from(px[0])];
+        let lg = t.linear[usize::from(px[1])];
+        let lb = t.linear[usize::from(px[2])];
         let (sr, sg, sb) = p3_to_srgb_linear(lr, lg, lb);
-        px[0] = (srgb_oetf(sr).clamp(0.0, 1.0) * 65_535.0).round() as u16;
-        px[1] = (srgb_oetf(sg).clamp(0.0, 1.0) * 65_535.0).round() as u16;
-        px[2] = (srgb_oetf(sb).clamp(0.0, 1.0) * 65_535.0).round() as u16;
+        px[0] = t.encode(sr);
+        px[1] = t.encode(sg);
+        px[2] = t.encode(sb);
     }
 }
 
@@ -1095,7 +1218,7 @@ pub(crate) mod tests {
     fn tiled_2x2_grid_with_overhang_crop_transforms_and_exif_orientation_6_avoids_double_rotation()
     {
         // 2x2 grid of 16x16 tiles (32x32 coded) with overhang crop to 28x24,
-        // then clap to 24x20, irot=1 (90 CCW -> 20x24), imir=0 (horizontal flip),
+        // then clap to 24x20, irot=1 (90 CCW -> 20x24), imir=0 (top-bottom swap),
         // plus an Exif item declaring Orientation=6 (must NOT double-rotate!).
         let tile_ispe = build_ispe(16, 16);
         let (hvcc_r, pay_r) = build_hvcc(RED16_ANNEXB, 1, 8);
@@ -1110,7 +1233,7 @@ pub(crate) mod tests {
             .collect::<Vec<_>>();
         let clap = be_box(b"clap", &clap_body);
         let irot = be_box(b"irot", &[1u8]); // 90 CCW -> 20x24
-        let imir = be_box(b"imir", &[0u8]); // horizontal flip
+        let imir = be_box(b"imir", &[0u8]); // axis 0: top and bottom swap
 
         let grid_payload = vec![
             0u8, 1, // version=0, flags=1 (32-bit output dimensions)
@@ -1181,15 +1304,314 @@ pub(crate) mod tests {
 
         // Before transforms: TL=red, TR=green, BL=blue, BR=white.
         // After clap (centered 24x20) + irot=1 (90 CCW): TL=green, TR=white, BL=red, BR=blue.
-        // After imir=0 (horizontal flip): TL=white, TR=green, BL=blue, BR=red.
-        let tl = decoded.get_pixel(2, 2).0;
-        let tr = decoded.get_pixel(17, 2).0;
-        let bl = decoded.get_pixel(2, 21).0;
-        let br = decoded.get_pixel(17, 21).0;
-        assert!(tl.iter().all(|&c| c > 190), "expected white TL, got {tl:?}");
-        assert!(tr[1] > 160 && tr[0] < 60, "expected green TR, got {tr:?}");
-        assert!(bl[2] > 180 && bl[0] < 60, "expected blue BL, got {bl:?}");
-        assert!(br[0] > 180 && br[1] < 60, "expected red BR, got {br:?}");
+        // After imir=0 (top and bottom swap): TL=red, TR=blue, BL=green, BR=white.
+        assert_eq!(corner_names(&decoded), "RBGW");
+    }
+
+    /// Colour of a decoded quadrant pixel: R, G, B, W, or ? for none of them.
+    fn colour_name(px: [u8; 3]) -> char {
+        let [r, g, b] = px;
+        match () {
+            _ if px.iter().all(|&c| c > 170) => 'W',
+            _ if r > 150 && g < 90 && b < 90 => 'R',
+            _ if g > 130 && r < 90 && b < 90 => 'G',
+            _ if b > 150 && r < 90 && g < 90 => 'B',
+            _ => '?',
+        }
+    }
+
+    /// Colours of the corners (top-left, top-right, bottom-left, bottom-right),
+    /// sampled two pixels in.
+    fn corner_names(img: &RgbImage) -> String {
+        let (w, h) = img.dimensions();
+        [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)]
+            .iter()
+            .map(|&(x, y)| colour_name(img.get_pixel(x, y).0))
+            .collect()
+    }
+
+    /// Writes `bytes`, checks the reported and decoded size, and returns the
+    /// corner colours.
+    fn decoded_corners(bytes: &[u8], size: (u32, u32)) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.heic");
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(dimensions(&path).unwrap(), size);
+        let img = decode(&path).unwrap().to_rgb8();
+        assert_eq!(img.dimensions(), size);
+        corner_names(&img)
+    }
+
+    /// `imir` axis 0 swaps top and bottom and axis 1 left and right
+    /// (ISO/IEC 23008-12:2022 6.5.12); heic-rs 0.1.5 has them the other way
+    /// round. Each case is the `irot`/`imir` pair libavif and Pillow write for
+    /// an Exif orientation, on RGBW quadrants.
+    #[test]
+    fn mirror_axis_and_rotation_match_exif_orientations() {
+        assert_eq!(
+            decoded_corners(HEIC_FIXTURE, (16, 16)),
+            "RGBW",
+            "plain quadrants"
+        );
+        let imir = |axis: u8| (true, be_box(b"imir", &[axis]));
+        let irot = |angle: u8| (true, be_box(b"irot", &[angle]));
+        for (orientation, props, want) in [
+            (2, vec![imir(1)], "GRWB"),
+            (4, vec![imir(0)], "BWRG"),
+            (5, vec![irot(1), imir(0)], "RBGW"),
+            (7, vec![irot(3), imir(0)], "WGBR"),
+        ] {
+            let bytes = build_single_heic(QUAD16_ANNEXB, b"heic", &[b"mif1"], 16, 16, 1, 8, &props);
+            assert_eq!(
+                decoded_corners(&bytes, (16, 16)),
+                want,
+                "Exif orientation {orientation}"
+            );
+        }
+    }
+
+    /// An off-centre crop, then a quarter turn, then a mirror: each applies
+    /// to the result of the one before.
+    #[test]
+    fn off_centre_clean_aperture_then_rotation_then_mirror() {
+        // The right half (columns 8..16): centre (16 - 1) / 2 + 4 = 11.5.
+        let clap_body = [8u32, 1, 16, 1, 4, 1, 0, 1]
+            .iter()
+            .flat_map(|v| v.to_be_bytes())
+            .collect::<Vec<_>>();
+        let clap = (true, be_box(b"clap", &clap_body));
+        let only_crop = build_single_heic(
+            QUAD16_ANNEXB,
+            b"heic",
+            &[b"mif1"],
+            16,
+            16,
+            1,
+            8,
+            std::slice::from_ref(&clap),
+        );
+        assert_eq!(decoded_corners(&only_crop, (8, 16)), "GGWW");
+
+        // Crop GG/WW, turn anti-clockwise to GW/GW, swap left and right.
+        let all = build_single_heic(
+            QUAD16_ANNEXB,
+            b"heic",
+            &[b"mif1"],
+            16,
+            16,
+            1,
+            8,
+            &[
+                clap,
+                (true, be_box(b"irot", &[1])),
+                (true, be_box(b"imir", &[1])),
+            ],
+        );
+        assert_eq!(decoded_corners(&all, (16, 8)), "WGWG");
+    }
+
+    /// PQ and HLG pictures were converted as if they were SDR and came out
+    /// grey and washed out. They are refused until there is a tone map.
+    #[test]
+    fn pq_and_hlg_hdr_are_refused_with_a_clear_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out.png");
+        for trc in [16u16, 18] {
+            let bytes = build_single_heic(
+                GREEN16_ANNEXB,
+                b"heic",
+                &[b"mif1"],
+                16,
+                16,
+                1,
+                8,
+                &[(false, build_colr_nclx(9, trc, 9, false))],
+            );
+            let path = dir.path().join(format!("hdr{trc}.heic"));
+            std::fs::write(&path, &bytes).unwrap();
+            for err in [
+                dimensions(&path).unwrap_err(),
+                decode(&path).unwrap_err(),
+                ImageConverterHandler
+                    .validate(&request(&path, &out, "png"))
+                    .unwrap_err(),
+            ] {
+                assert!(
+                    matches!(&err, AppError::Validate(m) if m.contains("HDR images (PQ or HLG)")),
+                    "transfer {trc}: unexpected {err:?}"
+                );
+            }
+        }
+        assert!(!out.exists());
+
+        // The same picture tagged SDR (BT.709 transfer) still decodes.
+        let sdr = build_single_heic(
+            GREEN16_ANNEXB,
+            b"heic",
+            &[b"mif1"],
+            16,
+            16,
+            1,
+            8,
+            &[(false, build_colr_nclx(1, 1, 1, false))],
+        );
+        let path = dir.path().join("sdr.heic");
+        std::fs::write(&path, &sdr).unwrap();
+        assert_eq!(
+            colour_name(decode(&path).unwrap().to_rgb8().get_pixel(8, 8).0),
+            'G'
+        );
+    }
+
+    /// A 16x16 alpha plane on a 32x32 picture covered a quarter of it.
+    #[test]
+    fn alpha_plane_of_another_size_is_refused() {
+        let tile_ispe = build_ispe(16, 16);
+        let grid_ispe = build_ispe(32, 32);
+        let aux_alpha = build_auxc(b"urn:mpeg:mpegB:cicp:systems:auxiliary:alpha");
+        let mut items = vec![ItemSpec {
+            id: 1,
+            kind: *b"grid",
+            payload: vec![0, 0, 1, 1, 0, 32, 0, 32],
+            props: vec![(false, &grid_ispe)],
+        }];
+        let tiles = [RED16_ANNEXB, GREEN16_ANNEXB, BLUE16_ANNEXB, WHITE16_ANNEXB]
+            .map(|annexb| build_hvcc(annexb, 1, 8));
+        for (n, (hvcc, payload)) in tiles.iter().enumerate() {
+            items.push(ItemSpec {
+                id: 2 + n as u16,
+                kind: *b"hvc1",
+                payload: payload.clone(),
+                props: vec![(false, &tile_ispe), (true, hvcc)],
+            });
+        }
+        let (hvcc_a, pay_a) = build_hvcc(ALPHA16_400_ANNEXB, 0, 8);
+        items.push(ItemSpec {
+            id: 6,
+            kind: *b"hvc1",
+            payload: pay_a,
+            props: vec![(false, &tile_ispe), (true, &hvcc_a), (false, &aux_alpha)],
+        });
+        let bytes = assemble_heic(
+            b"heic",
+            &[b"mif1"],
+            1,
+            &items,
+            &[
+                build_iref_entry(b"dimg", 1, &[2, 3, 4, 5]),
+                build_iref_entry(b"auxl", 6, &[1]),
+            ],
+            &[],
+            &[],
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("alpha_size.heic");
+        std::fs::write(&path, &bytes).unwrap();
+        for err in [dimensions(&path).unwrap_err(), decode(&path).unwrap_err()] {
+            assert!(
+                matches!(&err, AppError::Probe(m) if m.contains("alpha channel dimensions")),
+                "unexpected {err:?}"
+            );
+        }
+    }
+
+    /// Plain HEIF files (`mif1`, no codec brand) were "unknown format"; one
+    /// holding AV1 could not be read at all.
+    #[test]
+    fn plain_heif_is_routed_by_its_item_type() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out.png");
+        let handler = ImageConverterHandler;
+        let head = |bytes: &[u8]| crate::sniff::sniff(&bytes[..bytes.len().min(512)]);
+
+        // HEVC: decoded here.
+        let hevc = build_single_heic(QUAD16_ANNEXB, b"mif1", &[b"miaf"], 16, 16, 1, 8, &[]);
+        assert_eq!(head(&hevc), Some("heic"));
+        assert_eq!(decoded_corners(&hevc, (16, 16)), "RGBW");
+
+        // AV1: the AVIF reader decodes it.
+        let picture = RgbImage::from_fn(32, 16, |x, y| {
+            Rgb(match (x < 16, y < 8) {
+                (true, true) => [230, 20, 20],
+                (false, true) => [20, 200, 20],
+                (true, false) => [20, 20, 230],
+                (false, false) => [240, 240, 240],
+            })
+        });
+        let mut av1 = (super::super::avif::MODULE.encode.unwrap())(
+            &DynamicImage::ImageRgb8(picture),
+            &ImageOptions::default(),
+        )
+        .unwrap();
+        // Same length, so no offset moves: major `mif1`, AV1 brands to `miaf`.
+        let ftyp_len = u32::from_be_bytes(av1[0..4].try_into().unwrap()) as usize;
+        av1[8..12].copy_from_slice(b"mif1");
+        for brand in av1[16..ftyp_len].chunks_exact_mut(4) {
+            if matches!(&*brand, b"avif" | b"avis" | b"MA1B" | b"MA1A") {
+                brand.copy_from_slice(b"miaf");
+            }
+        }
+        assert_eq!(
+            isobmff::sniff_ftyp_kind(&av1),
+            Some(isobmff::IsobmffKind::GenericHeif)
+        );
+        assert_eq!(head(&av1), Some("avif"));
+        let av1_path = dir.path().join("av1.heif");
+        std::fs::write(&av1_path, &av1).unwrap();
+        assert_eq!(dimensions(&av1_path).unwrap(), (32, 16));
+        let img = crate::handlers::image::formats::decode_file(&av1_path)
+            .unwrap()
+            .to_rgb8();
+        assert_eq!(corner_names(&img), "RGBW");
+        handler.validate(&request(&av1_path, &out, "png")).unwrap();
+
+        // Any other codec: said so, not "unknown format".
+        let ispe = build_ispe(16, 16);
+        let jpeg = assemble_heic(
+            b"mif1",
+            &[b"miaf"],
+            1,
+            &[ItemSpec {
+                id: 1,
+                kind: *b"jpeg",
+                payload: vec![0xFF, 0xD8, 0xFF, 0xD9],
+                props: vec![(false, &ispe)],
+            }],
+            &[],
+            &[],
+            &[],
+        );
+        assert_eq!(head(&jpeg), None);
+        let jpeg_path = dir.path().join("jpeg.heif");
+        std::fs::write(&jpeg_path, &jpeg).unwrap();
+        assert_eq!(handler.probe(&jpeg_path).unwrap().0, "heic");
+        for err in [
+            dimensions(&jpeg_path).unwrap_err(),
+            decode(&jpeg_path).unwrap_err(),
+            handler
+                .validate(&request(&jpeg_path, &out, "png"))
+                .unwrap_err(),
+        ] {
+            assert!(
+                matches!(&err, AppError::Validate(m) if m.contains("coded as `jpeg`")),
+                "unexpected {err:?}"
+            );
+        }
+        assert!(!out.exists());
+    }
+
+    #[test]
+    fn srgb_tables_round_like_the_transfer_function() {
+        for (tables, max) in [(srgb_tables_u8(), 255.0f32), (srgb_tables_u16(), 65_535.0)] {
+            for i in 0..=4096u32 {
+                let linear = (i as f32 / 4096.0).powi(3);
+                let exact = (srgb_oetf(linear) * max).round();
+                let got = f32::from(tables.encode(linear));
+                assert!((got - exact).abs() <= 1.0, "{linear}: {got} vs {exact}");
+            }
+            assert_eq!(f32::from(tables.encode(0.0)), 0.0);
+            assert_eq!(f32::from(tables.encode(1.0)), max);
+        }
     }
 
     #[test]

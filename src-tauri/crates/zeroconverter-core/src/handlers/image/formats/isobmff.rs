@@ -38,7 +38,8 @@ pub enum IsobmffKind {
 }
 
 fn is_avif_brand(brand: &[u8]) -> bool {
-    matches!(brand, b"avif" | b"avis")
+    // `MA1B` / `MA1A`: the AVIF Baseline and Advanced profile brands.
+    matches!(brand, b"avif" | b"avis" | b"MA1B" | b"MA1A")
 }
 
 fn is_heic_brand(brand: &[u8]) -> bool {
@@ -103,11 +104,95 @@ pub fn is_heic(header: &[u8]) -> bool {
     sniff_ftyp_kind(header) == Some(IsobmffKind::Heic)
 }
 
+/// Item type of the picture a HEIF file shows (`hvc1`, `av01`, `jpeg`...),
+/// read from as many leading bytes of the file as are given. For a `grid` or
+/// `iden` derivation it is the type of the first input image. `None` when the
+/// bytes stop before the answer or do not parse; never panics.
+pub fn heif_primary_codec(file: &[u8]) -> Option<[u8; 4]> {
+    let meta = lenient_children(file)
+        .into_iter()
+        .find(|c| &c.kind == b"meta")?
+        .body;
+    let label = "HEIF";
+    let mut primary = None;
+    let mut types: Vec<(u32, [u8; 4])> = Vec::new();
+    let mut derived_from: Vec<(u32, u32)> = Vec::new();
+    for child in lenient_children(meta.get(4..)?) {
+        match &child.kind {
+            b"pitm" => primary = read_pitm(child.body, label).ok(),
+            b"iinf" => check_iinf_with_types(child.body, label, &mut types).ok()?,
+            b"iref" => {
+                let mut r = Bytes(child.body, label);
+                let (version, _) = r.full_box().ok()?;
+                for reference in lenient_children(r.0) {
+                    if &reference.kind != b"dimg" {
+                        continue;
+                    }
+                    let mut rr = Bytes(reference.body, label);
+                    let id = |rr: &mut Bytes<'_, '_>| match version {
+                        0 => rr.u16().map(u32::from),
+                        _ => rr.u32(),
+                    };
+                    let (Ok(from), Ok(count)) = (id(&mut rr), rr.u16()) else {
+                        continue;
+                    };
+                    if let (true, Ok(first)) = (count > 0, id(&mut rr)) {
+                        derived_from.push((from, first));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let type_of = |id: u32| types.iter().find(|(i, _)| *i == id).map(|(_, t)| *t);
+    let primary = primary?;
+    let kind = type_of(primary)?;
+    if matches!(&kind, b"grid" | b"iden") {
+        let (_, first) = derived_from.iter().find(|(from, _)| *from == primary)?;
+        return type_of(*first);
+    }
+    Some(kind)
+}
+
+/// Child boxes of `data` up to the first one that does not fit. The last
+/// box may run past the end of a short head; it gets what is there.
+fn lenient_children(data: &[u8]) -> Vec<Child<'_>> {
+    let mut out = Vec::new();
+    let mut rest = data;
+    while rest.len() >= 8 {
+        let mut r = Bytes(rest, "HEIF");
+        let (Ok(size32), Ok(kind)) = (r.u32(), r.kind()) else {
+            break;
+        };
+        let (size, header_len) = match size32 {
+            0 => (rest.len() as u64, 8),
+            1 => match r.u64() {
+                Ok(n) => (n, 16),
+                Err(_) => break,
+            },
+            n => (u64::from(n), 8),
+        };
+        if size < header_len {
+            break;
+        }
+        let end = usize::try_from(size).map_or(rest.len(), |s| s.min(rest.len()));
+        let Some(body) = rest.get(header_len as usize..end) else {
+            break;
+        };
+        out.push(Child { kind, body });
+        if (end as u64) < size {
+            break;
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mirror {
-    /// `imir` axis 0: about a vertical axis, so left and right swap.
+    /// `imir` axis 1: left and right swap (Exif orientation 2).
     LeftRight,
-    /// `imir` axis 1: about a horizontal axis, so top and bottom swap.
+    /// `imir` axis 0: top and bottom swap (Exif orientation 4).
     TopBottom,
 }
 
@@ -526,10 +611,12 @@ fn inspect_meta(meta: &[u8], label: &str) -> Result<Transforms, AppError> {
                 b"clap" => transforms.crop = Some(CleanAperture::parse(prop.body, label)?),
                 b"irot" => transforms.quarter_turns = Bytes(prop.body, label).u8()? & 0b11,
                 b"imir" => {
+                    // ISO/IEC 23008-12:2022 6.5.12: axis 0 exchanges top and
+                    // bottom, axis 1 left and right (as libavif and libheif).
                     transforms.mirror = Some(if Bytes(prop.body, label).u8()? & 1 == 0 {
-                        Mirror::LeftRight
-                    } else {
                         Mirror::TopBottom
+                    } else {
+                        Mirror::LeftRight
                     })
                 }
                 kind if essential && !UNDERSTOOD_AVIF.contains(&kind) => {
@@ -1084,6 +1171,11 @@ mod tests {
         assert_eq!(
             sniff_ftyp_kind(&ftyp(b"mif1", &[b"miaf"])),
             Some(IsobmffKind::GenericHeif)
+        );
+        // AVIF profile brands name AV1 too.
+        assert_eq!(
+            sniff_ftyp_kind(&ftyp(b"mif1", &[b"miaf", b"MA1B"])),
+            Some(IsobmffKind::Avif)
         );
         assert_eq!(
             sniff_ftyp_kind(&ftyp(b"msf1", &[])),
