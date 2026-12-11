@@ -96,6 +96,230 @@ fn check_grid_tile_limit(info: &heic_rs::ImageInfo) -> Result<(), AppError> {
     Ok(())
 }
 
+/// How far the picture an HEVC stream codes may differ from the size the
+/// file declares: encoders round up to whole coding blocks (64 pixels at
+/// most) and trim the rest with the conformance window.
+const CODED_SIZE_SLACK: u32 = 64;
+
+/// Width and height in pixels.
+type Size = (u32, u32);
+
+/// The decoder allocates for the size in each sequence parameter set, not
+/// for the `ispe` the pixel budget was checked against, so a small file can
+/// declare a thumbnail and code a 65535 x 16384 picture. Before decoding,
+/// check every coded picture the decode would touch: the primary item (or
+/// each of its grid tiles) and its alpha item.
+fn check_coded_sizes(bytes: &[u8], primary: u32) -> Result<(), AppError> {
+    let ctx = heic_rs::context::Context::open(bytes).map_err(map_heic_error)?;
+    check_item_coded_size(&ctx, primary)?;
+    if let Some(alpha) = ctx.alpha_item(primary).map_err(map_heic_error)? {
+        check_item_coded_size(&ctx, alpha)?;
+    }
+    Ok(())
+}
+
+fn check_item_coded_size(ctx: &heic_rs::context::Context<'_>, item: u32) -> Result<(), AppError> {
+    let Some((grid, tiles)) = ctx.grid(item).map_err(map_heic_error)? else {
+        let props = ctx.props(item).map_err(map_heic_error)?;
+        let (_, coded) = coded_picture_size(&props)?;
+        return crate::image_limits::check_pixel_budget(
+            &crate::image_limits::dimensions_from_pair(coded.0, coded.1),
+        );
+    };
+    // Tiles decode one by one and are all kept until composed.
+    let mut tile: Option<(Size, Size)> = None;
+    for id in &tiles {
+        let props = ctx.props(*id).map_err(map_heic_error)?;
+        let size = coded_picture_size(&props)?;
+        if *tile.get_or_insert(size) != size {
+            return Err(AppError::Probe(
+                "Malformed HEIC: its grid tiles are not all the same size.".to_string(),
+            ));
+        }
+    }
+    let Some(((tile_w, tile_h), (coded_w, coded_h))) = tile else {
+        return Ok(()); // heic-rs refuses a grid without tiles.
+    };
+    if !grid_axis_fits(grid.columns, tile_w, grid.output_width)
+        || !grid_axis_fits(grid.rows, tile_h, grid.output_height)
+    {
+        return Err(AppError::Probe(format!(
+            "Malformed HEIC: its {}x{} grid of {tile_w}x{tile_h} tiles does not match its {}x{} size.",
+            grid.columns, grid.rows, grid.output_width, grid.output_height
+        )));
+    }
+    let canvas =
+        |n: u32, size: u32| u32::try_from(u64::from(n) * u64::from(size)).unwrap_or(u32::MAX);
+    crate::image_limits::check_pixel_budget(&crate::image_limits::dimensions_from_pair(
+        canvas(grid.columns, coded_w),
+        canvas(grid.rows, coded_h),
+    ))
+}
+
+/// Tiles must cover a grid's output and may run past it by less than one
+/// tile, and by no more than the output itself or 512 pixels, whichever is
+/// larger: a small grid cannot hide a huge tile.
+fn grid_axis_fits(tiles: u32, tile: u32, output: u32) -> bool {
+    let canvas = u64::from(tiles) * u64::from(tile);
+    let output = u64::from(output);
+    canvas >= output && canvas - output < u64::from(tile) && canvas - output <= output.max(512)
+}
+
+/// The size a coded item declares (its `ispe`, else what its stream shows
+/// after cropping) and the size its stream codes before cropping, which is
+/// what the decoder allocates. Every sequence parameter set is checked, as a
+/// slice may name any of them.
+fn coded_picture_size(props: &heic_rs::props::ItemProps<'_>) -> Result<(Size, Size), AppError> {
+    let hvcc = props.hvcc.as_ref().ok_or_else(|| {
+        AppError::Probe("Malformed HEIC: an image has no `hvcC` decoder configuration.".to_string())
+    })?;
+    let unreadable = || {
+        AppError::Probe(
+            "Malformed HEIC: the picture size in its HEVC stream cannot be read.".to_string(),
+        )
+    };
+    let mut result = None;
+    for nal in hvcc.parameter_sets() {
+        // NAL type 33 is a sequence parameter set; other layers are ignored
+        // by the decoder.
+        if nal.len() < 2 || (nal[0] >> 1) & 0x3F != 33 || (((nal[0] & 1) << 5) | (nal[1] >> 3)) != 0
+        {
+            continue;
+        }
+        let sps = SpsSize::parse(nal).ok_or_else(unreadable)?;
+        // Cross-check against the decoder's own reading of the same bits.
+        let info = heic_rs::hevc::probe(&[nal]).map_err(map_heic_error)?;
+        if (info.width, info.height) != sps.cropped() {
+            return Err(unreadable());
+        }
+        let declared = props
+            .ispe
+            .map_or_else(|| sps.cropped(), |ispe| (ispe.width, ispe.height));
+        if sps.width.abs_diff(declared.0) > CODED_SIZE_SLACK
+            || sps.height.abs_diff(declared.1) > CODED_SIZE_SLACK
+        {
+            return Err(AppError::Probe(format!(
+                "Malformed HEIC: its HEVC stream codes a {}x{} picture where the file declares {}x{}. The file is damaged or was not written correctly.",
+                sps.width, sps.height, declared.0, declared.1
+            )));
+        }
+        let size = (declared, (sps.width, sps.height));
+        if *result.get_or_insert(size) != size {
+            return Err(AppError::Probe(
+                "Malformed HEIC: its HEVC stream declares more than one picture size.".to_string(),
+            ));
+        }
+    }
+    // Without a sequence parameter set the decoder refuses the item.
+    Ok(result.unwrap_or(((0, 0), (0, 0))))
+}
+
+/// Picture size fields of an HEVC sequence parameter set (H.265 7.3.2.2).
+struct SpsSize {
+    width: u32,
+    height: u32,
+    /// Conformance window: left, right, top, bottom, in luma samples.
+    crop: [u64; 4],
+}
+
+impl SpsSize {
+    fn parse(nal: &[u8]) -> Option<Self> {
+        // Drop the two-byte NAL header and the emulation prevention bytes.
+        let mut rbsp = Vec::with_capacity(nal.len());
+        let mut zeros = 0;
+        for &b in nal.get(2..)? {
+            if zeros >= 2 && b == 3 {
+                zeros = 0;
+                continue;
+            }
+            zeros = if b == 0 { zeros + 1 } else { 0 };
+            rbsp.push(b);
+        }
+        let mut r = BitReader {
+            data: &rbsp,
+            pos: 0,
+        };
+        r.skip(4)?; // sps_video_parameter_set_id
+        let sub_layers = r.bits(3)? as usize; // sps_max_sub_layers_minus1
+        r.skip(1)?;
+        // profile_tier_level(1, sub_layers): general profile and level.
+        r.skip(88 + 8)?;
+        let mut present = [(false, false); 8];
+        for flags in &mut present[..sub_layers] {
+            *flags = (r.bits(1)? == 1, r.bits(1)? == 1);
+        }
+        if sub_layers > 0 {
+            r.skip(2 * (8 - sub_layers))?;
+        }
+        for &(profile, level) in &present[..sub_layers] {
+            r.skip(if profile { 88 } else { 0 } + if level { 8 } else { 0 })?;
+        }
+        r.ue()?; // sps_seq_parameter_set_id
+        let chroma_format_idc = r.ue()?;
+        let separate_planes = chroma_format_idc == 3 && r.bits(1)? == 1;
+        let width = r.ue()?;
+        let height = r.ue()?;
+        let (unit_w, unit_h) = match (chroma_format_idc, separate_planes) {
+            (1, _) => (2, 2),
+            (2, _) => (2, 1),
+            _ => (1, 1),
+        };
+        let mut crop = [0u64; 4];
+        if r.bits(1)? == 1 {
+            for (slot, unit) in crop.iter_mut().zip([unit_w, unit_w, unit_h, unit_h]) {
+                *slot = u64::from(r.ue()?) * unit;
+            }
+        }
+        Some(Self {
+            width,
+            height,
+            crop,
+        })
+    }
+
+    /// The size left after the conformance window, as heic-rs computes it.
+    fn cropped(&self) -> (u32, u32) {
+        let [l, r, t, b] = self.crop;
+        let trim = |size: u32, a: u64, b: u64| u64::from(size).saturating_sub(a + b).max(1) as u32;
+        (trim(self.width, l, r), trim(self.height, t, b))
+    }
+}
+
+struct BitReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl BitReader<'_> {
+    fn bits(&mut self, n: u32) -> Option<u32> {
+        let mut v = 0u32;
+        for _ in 0..n {
+            let byte = *self.data.get(self.pos / 8)?;
+            v = (v << 1) | u32::from((byte >> (7 - self.pos % 8)) & 1);
+            self.pos += 1;
+        }
+        Some(v)
+    }
+
+    fn skip(&mut self, n: usize) -> Option<()> {
+        self.pos = self.pos.checked_add(n)?;
+        (self.pos <= self.data.len() * 8).then_some(())
+    }
+
+    /// Unsigned Exp-Golomb code.
+    fn ue(&mut self) -> Option<u32> {
+        let mut zeros = 0;
+        while self.bits(1)? == 0 {
+            zeros += 1;
+            if zeros > 31 {
+                return None;
+            }
+        }
+        let value = (1u64 << zeros) - 1 + u64::from(self.bits(zeros)?);
+        u32::try_from(value).ok()
+    }
+}
+
 fn dimensions(path: &Path) -> Result<(u32, u32), AppError> {
     let (bytes, _prepass) = read_and_prepass(path)?;
     let info = heic_rs::probe(&bytes).map_err(map_heic_error)?;
@@ -116,6 +340,7 @@ fn decode(path: &Path) -> Result<DynamicImage, AppError> {
         info.width,
         info.height,
     ))?;
+    check_coded_sizes(&bytes, info.primary_item)?;
 
     let layout = match (info.bit_depth > 8, info.has_alpha) {
         (true, true) => PixelLayout::Rgba16,
@@ -1631,5 +1856,321 @@ pub(crate) mod tests {
             decode(&grid_path).unwrap_err(),
             AppError::Validate(m) if m.contains("4096 tiles")
         ));
+    }
+
+    /// Writes bits most significant first, for hand-made parameter sets.
+    #[derive(Default)]
+    struct BitWriter {
+        bytes: Vec<u8>,
+        bits: usize,
+    }
+
+    impl BitWriter {
+        fn put(&mut self, v: u32, n: u32) {
+            for i in (0..n).rev() {
+                if self.bits.is_multiple_of(8) {
+                    self.bytes.push(0);
+                }
+                let last = self.bytes.len() - 1;
+                self.bytes[last] |= (((v >> i) & 1) as u8) << (7 - self.bits % 8);
+                self.bits += 1;
+            }
+        }
+
+        fn ue(&mut self, v: u32) {
+            let code = v + 1;
+            let len = 32 - code.leading_zeros();
+            self.put(0, len - 1);
+            self.put(code, len);
+        }
+    }
+
+    /// An SPS NAL unit for an 8-bit 4:2:0 `width x height` picture, with an
+    /// optional conformance window in chroma units (left, right, top, bottom).
+    fn build_sps_nal(width: u32, height: u32, window: Option<[u32; 4]>) -> Vec<u8> {
+        let mut w = BitWriter::default();
+        w.put(0, 4); // sps_video_parameter_set_id
+        w.put(0, 3); // sps_max_sub_layers_minus1
+        w.put(1, 1); // sps_temporal_id_nesting_flag
+        w.put(0, 3); // general_profile_space, general_tier_flag
+        w.put(3, 5); // general_profile_idc: Main Still Picture
+        w.put(1 << 28, 32); // compatibility flag 3
+        w.put(0b1101, 4);
+        w.put(0, 22);
+        w.put(0, 22); // reserved 43 bits and general_inbld_flag
+        w.put(30, 8); // general_level_idc
+        w.ue(0); // sps_seq_parameter_set_id
+        w.ue(1); // chroma_format_idc: 4:2:0
+        w.ue(width);
+        w.ue(height);
+        match window {
+            Some(offsets) => {
+                w.put(1, 1);
+                for v in offsets {
+                    w.ue(v);
+                }
+            }
+            None => w.put(0, 1),
+        }
+        for v in [0, 0, 4] {
+            w.ue(v); // bit depths, log2_max_pic_order_cnt_lsb_minus4
+        }
+        w.put(1, 1); // sps_sub_layer_ordering_info_present_flag
+        for v in [0, 0, 0, 0, 3, 0, 3, 0, 0] {
+            w.ue(v); // ordering info, block and transform sizes
+        }
+        w.put(0, 4); // scaling list, AMP, SAO, PCM
+        w.ue(0); // num_short_term_ref_pic_sets
+        w.put(0, 5); // long-term refs, TMVP, smoothing, VUI, extensions
+        w.put(1, 1); // rbsp_stop_one_bit
+        let mut nal = vec![33 << 1, 1];
+        let mut zeros = 0;
+        for b in w.bytes {
+            if zeros >= 2 && b <= 3 {
+                nal.push(3);
+                zeros = 0;
+            }
+            zeros = if b == 0 { zeros + 1 } else { 0 };
+            nal.push(b);
+        }
+        nal
+    }
+
+    /// `QUAD16_ANNEXB` with its SPS replaced by `sps`.
+    fn annexb_with_sps(sps: &[u8]) -> Vec<u8> {
+        let (vps, _, pps, vcl) = split_annexb_nals(QUAD16_ANNEXB);
+        let mut out = Vec::new();
+        for nal in vps.into_iter().chain([sps]).chain(pps).chain(vcl) {
+            out.extend_from_slice(&[0, 0, 0, 1]);
+            out.extend_from_slice(nal);
+        }
+        out
+    }
+
+    /// A 16x16 one-image HEIC with `mdat` ahead of `meta`, so `meta` can be
+    /// any size. `iloc` gets the payload's file offset and length; `ipma`
+    /// gets `ipma_junk` extra empty entries for items that do not exist.
+    fn heic_mdat_first(iloc: impl FnOnce(u32, u32) -> Vec<u8>, ipma_junk: u32) -> Vec<u8> {
+        let (hvcc, payload) = build_hvcc(QUAD16_ANNEXB, 1, 8);
+        let mut out = ftyp(b"heic", &[b"mif1"]);
+        let offset = u32::try_from(out.len() + 8).unwrap();
+        out.extend(be_box(b"mdat", &payload));
+
+        let mut ipco = build_ispe(16, 16);
+        ipco.extend(&hvcc);
+        let mut ipma = (1 + ipma_junk).to_be_bytes().to_vec();
+        ipma.extend([0, 0, 0, 1, 2, 0x01, 0x82]);
+        for id in 0..ipma_junk {
+            ipma.extend((1000 + id).to_be_bytes());
+            ipma.push(0);
+        }
+        let mut iprp = be_box(b"ipco", &ipco);
+        iprp.extend(full_box(b"ipma", 1, 0, &ipma));
+
+        let mut meta = build_hdlr_pict();
+        meta.extend(build_pitm(1));
+        let mut iinf = 1u16.to_be_bytes().to_vec();
+        iinf.extend(build_infe(1, b"hvc1"));
+        meta.extend(full_box(b"iinf", 0, 0, &iinf));
+        meta.extend(iloc(offset, u32::try_from(payload.len()).unwrap()));
+        meta.extend(be_box(b"iprp", &iprp));
+        out.extend(full_box(b"meta", 0, 0, &meta));
+        out
+    }
+
+    fn write_temp(dir: &Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn coded_picture_larger_than_declared_is_refused_before_decoding() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = std::time::Instant::now();
+        let huge = annexb_with_sps(&build_sps_nal(65_528, 16_384, None));
+
+        // A 16x16 `ispe` in front of a stream coding 65528x16384 (about 3 GB
+        // of planes in the decoder).
+        let lie = build_single_heic(&huge, b"heic", &[b"mif1"], 16, 16, 1, 8, &[]);
+        let err = decode(&write_temp(dir.path(), "lie.heic", &lie)).unwrap_err();
+        assert!(
+            matches!(&err, AppError::Probe(m) if m.contains("codes a 65528x16384 picture where the file declares 16x16")),
+            "unexpected error: {err:?}"
+        );
+
+        // The same picture cropped down to 16x16 by its conformance window.
+        let cropped = annexb_with_sps(&build_sps_nal(
+            65_528,
+            16_384,
+            Some([0, (65_528 - 16) / 2, 0, (16_384 - 16) / 2]),
+        ));
+        let lie = build_single_heic(&cropped, b"heic", &[b"mif1"], 16, 16, 1, 8, &[]);
+        let err = decode(&write_temp(dir.path(), "crop.heic", &lie)).unwrap_err();
+        assert!(
+            matches!(&err, AppError::Probe(m) if m.contains("codes a 65528x16384 picture")),
+            "unexpected error: {err:?}"
+        );
+
+        // A normal rounding crop (24 coded, 16 shown) passes the check.
+        let rounded = annexb_with_sps(&build_sps_nal(24, 16, Some([0, 4, 0, 0])));
+        let ok = build_single_heic(&rounded, b"heic", &[b"mif1"], 16, 16, 1, 8, &[]);
+        check_coded_sizes(&ok, 1).unwrap();
+        check_coded_sizes(HEIC_FIXTURE, 1).unwrap();
+
+        // An alpha plane hiding the huge picture behind a 16x16 `ispe`.
+        let ispe = build_ispe(16, 16);
+        let (hvcc_c, pay_c) = build_hvcc(RED16_ANNEXB, 1, 8);
+        let (hvcc_a, pay_a) = build_hvcc(&huge, 1, 8);
+        let aux_alpha = build_auxc(b"urn:mpeg:mpegB:cicp:systems:auxiliary:alpha");
+        let items = [
+            ItemSpec {
+                id: 1,
+                kind: *b"hvc1",
+                payload: pay_c,
+                props: vec![(false, &ispe), (true, &hvcc_c)],
+            },
+            ItemSpec {
+                id: 2,
+                kind: *b"hvc1",
+                payload: pay_a,
+                props: vec![(false, &ispe), (true, &hvcc_a), (false, &aux_alpha)],
+            },
+        ];
+        let alpha = assemble_heic(
+            b"heic",
+            &[b"mif1"],
+            1,
+            &items,
+            &[build_iref_entry(b"auxl", 2, &[1])],
+            &[],
+            &[],
+        );
+        let err = decode(&write_temp(dir.path(), "alpha.heic", &alpha)).unwrap_err();
+        assert!(
+            matches!(&err, AppError::Probe(m) if m.contains("codes a 65528x16384 picture")),
+            "unexpected error: {err:?}"
+        );
+
+        // A 64x64 grid whose four tiles honestly declare 8192x8192 each.
+        let big = annexb_with_sps(&build_sps_nal(8192, 8192, None));
+        let (hvcc_t, pay_t) = build_hvcc(&big, 1, 8);
+        let tile_ispe = build_ispe(8192, 8192);
+        let grid_ispe = build_ispe(64, 64);
+        let mut items = vec![ItemSpec {
+            id: 1,
+            kind: *b"grid",
+            payload: vec![0, 0, 1, 1, 0, 64, 0, 64],
+            props: vec![(false, &grid_ispe)],
+        }];
+        for id in 2..=5 {
+            items.push(ItemSpec {
+                id,
+                kind: *b"hvc1",
+                payload: pay_t.clone(),
+                props: vec![(false, &tile_ispe), (true, &hvcc_t)],
+            });
+        }
+        let grid = assemble_heic(
+            b"heic",
+            &[b"mif1"],
+            1,
+            &items,
+            &[build_iref_entry(b"dimg", 1, &[2, 3, 4, 5])],
+            &[],
+            &[],
+        );
+        let err = decode(&write_temp(dir.path(), "grid.heic", &grid)).unwrap_err();
+        assert!(
+            matches!(&err, AppError::Probe(m) if m.contains("grid of 8192x8192 tiles does not match its 64x64 size")),
+            "unexpected error: {err:?}"
+        );
+
+        assert!(grid_axis_fits(2, 16, 28));
+        assert!(grid_axis_fits(1, 512, 100));
+        assert!(!grid_axis_fits(2, 16, 33));
+        assert!(!grid_axis_fits(2, 16, 16));
+        assert!(!grid_axis_fits(1, 4096, 64));
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    }
+
+    #[test]
+    fn items_built_from_other_items_are_refused_without_hanging() {
+        // Items 1..=8 each made of 16 one-byte pieces of the next, item 9 in
+        // `mdat`: a decoder reassembling the chain does 16^8 copies.
+        let chained = heic_mdat_first(
+            |offset, len| {
+                let mut body = vec![0x44, 0x04]; // offset/length 4 bytes, index 4 bytes
+                body.extend(9u16.to_be_bytes());
+                for item in 1u16..=8 {
+                    body.extend(item.to_be_bytes());
+                    body.extend(2u16.to_be_bytes()); // construction method 2
+                    body.extend(0u16.to_be_bytes());
+                    body.extend(16u16.to_be_bytes());
+                    for _ in 0..16 {
+                        body.extend(u32::from(item + 1).to_be_bytes());
+                        body.extend(0u32.to_be_bytes());
+                        body.extend(1u32.to_be_bytes());
+                    }
+                }
+                body.extend(9u16.to_be_bytes());
+                body.extend([0, 0, 0, 0, 0, 1, 0, 0, 0, 0]); // method 0, one extent
+                body.extend(offset.to_be_bytes());
+                body.extend(len.to_be_bytes());
+                full_box(b"iloc", 1, 0, &body)
+            },
+            0,
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_temp(dir.path(), "chain.heic", &chained);
+        let started = std::time::Instant::now();
+        for err in [dimensions(&path).unwrap_err(), decode(&path).unwrap_err()] {
+            assert!(
+                matches!(&err, AppError::Probe(m) if m.contains("construction method 2")),
+                "unexpected error: {err:?}"
+            );
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+
+        // The builder itself makes a file that decodes.
+        let plain = heic_mdat_first(
+            |offset, len| {
+                let mut body = vec![0x44, 0x00, 0, 1, 0, 1, 0, 0, 0, 1];
+                body.extend(offset.to_be_bytes());
+                body.extend(len.to_be_bytes());
+                full_box(b"iloc", 0, 0, &body)
+            },
+            0,
+        );
+        let path = write_temp(dir.path(), "plain.heic", &plain);
+        let img = decode(&path).unwrap();
+        assert_eq!((img.width(), img.height()), (16, 16));
+    }
+
+    #[test]
+    fn huge_property_association_lists_are_refused_quickly() {
+        let iloc = |offset: u32, len: u32| {
+            let mut body = vec![0x44, 0x00, 0, 1, 0, 1, 0, 0, 0, 1];
+            body.extend(offset.to_be_bytes());
+            body.extend(len.to_be_bytes());
+            full_box(b"iloc", 0, 0, &body)
+        };
+        // About 1 MB of entries for 200,000 distinct items.
+        let junk = heic_mdat_first(iloc, 200_000);
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_temp(dir.path(), "ipma.heic", &junk);
+        let started = std::time::Instant::now();
+        for err in [dimensions(&path).unwrap_err(), decode(&path).unwrap_err()] {
+            assert!(
+                matches!(&err, AppError::Probe(m) if m.contains("property associations")),
+                "unexpected error: {err:?}"
+            );
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+
+        // Up to the cap is still read.
+        let many = heic_mdat_first(iloc, isobmff::MAX_ITEMS as u32 - 1);
+        let path = write_temp(dir.path(), "many.heic", &many);
+        assert_eq!(dimensions(&path).unwrap(), (16, 16));
     }
 }
