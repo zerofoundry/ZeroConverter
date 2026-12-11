@@ -105,6 +105,10 @@ pub struct WatchStateStore {
     /// when they are back.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pending_badge_cleanup: Vec<String>,
+    /// Files the app saw but could not convert are recorded too. Missing
+    /// from files written by 0.2.3 and earlier, which recorded nothing for
+    /// them (see `baseline_newly_readable_files`).
+    pub skips_recorded: bool,
 }
 
 impl WatchStateStore {
