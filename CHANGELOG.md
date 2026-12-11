@@ -13,7 +13,7 @@
 - AVIF images that ask to be mirrored were mirrored the wrong way (upside down instead of left-right, and the other way round).
 - AVIF files that start with the general `mif1` brand now convert instead of being refused.
 - Files a watched folder cannot convert are now remembered, so a later update that learns their format does not suddenly convert old files. HEIC files already in watched folders are left alone after this update; **Convert existing files now** still reaches them.
-- Changing only a watched folder's target format no longer makes the app convert, on the next start, files it had already handled.
+- Changing only a watched folder's target format no longer makes the app convert, on the next start, files it had already handled, including its own earlier outputs and files that were already in the old target format.
 
 ### Changed
 
