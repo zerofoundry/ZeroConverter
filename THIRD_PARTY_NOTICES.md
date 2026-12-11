@@ -28,7 +28,7 @@ This is the project's engineering reading of the license, not legal advice. Re-c
 ZeroConverter reads `.heic`, `.heif`, and `.hif` still images with [`heic-rs`](https://github.com/tbraun96/heic-rs) (`0.1.5`, `MIT OR Apache-2.0`, [crates.io](https://crates.io/crates/heic-rs)), a pure-Rust HEVC/HEIF decoder.
 
 - **Optional.** HEIC decoding is behind the `heic` Cargo feature (enabled by default). Building with `--no-default-features` compiles the engine and the command line without `heic-rs` and without HEIC/HEIF/HIF input support.
-- **Read-only / patent note.** ZeroConverter only decodes HEIC/HEIF inputs (`can_write` is `false`) and never encodes HEVC. HEVC (including HEIC) is a patent-encumbered format; see [docs/VIDEO.md](docs/VIDEO.md).
+- **Read-only / patent note.** ZeroConverter only decodes HEIC/HEIF inputs (`can_write` is `false`) and never encodes HEVC. HEVC (including HEIC) is a patent-encumbered format, and `heic-rs` grants no patent licence; in countries where HEVC decoding needs one, that is the responsibility of the person using the app. The feature can be left out of a build with `--no-default-features` (see above).
 
 ## Fonts (SIL Open Font License 1.1)
 

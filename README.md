@@ -45,17 +45,17 @@ The interface comes in 12 languages: English, Türkçe, Deutsch, Español, Fran�
 
 ## Formats
 
-26 image, texture, HDR and audio formats, converted locally and offline. Everything is pure Rust except MP3 encoding (LAME, LGPL), Ogg Vorbis encoding (libvorbis/libogg, BSD-3-Clause) and lossy WebP encoding (libwebp, BSD-3-Clause, C code built from source). Video, animated GIF to video, and writing M4A or AAC run through FFmpeg: one already on the PC is used, otherwise it is downloaded once from Settings → Video or on first use (see [Video](#video)).
+27 image, texture, HDR and audio formats, converted locally and offline. Everything is pure Rust except MP3 encoding (LAME, LGPL), Ogg Vorbis encoding (libvorbis/libogg, BSD-3-Clause) and lossy WebP encoding (libwebp, BSD-3-Clause, C code built from source). Video, animated GIF to video, and writing M4A or AAC run through FFmpeg: one already on the PC is used, otherwise it is downloaded once from Settings → Video or on first use (see [Video](#video)).
 
 | | Read and write | Read only | Write only |
 |---|---|---|---|
-| **Images** | PNG, JPG, WebP, BMP, TIFF, ICO, QOI, TGA, AVIF | SVG, GIF (static to images; animated to MP4/MKV/MOV/WebM), PSD (composite), JPEG XL | PDF |
+| **Images** | PNG, JPG, WebP, BMP, TIFF, ICO, QOI, TGA, AVIF | HEIC/HEIF (iPhone and Android photos), SVG, GIF (static to images; animated to MP4/MKV/MOV/WebM), PSD (composite), JPEG XL | PDF |
 | **Game textures** | DDS (reads BC1–BC7; writes BC1–BC5, BC7), KTX2 (uncompressed RGBA8) | | |
 | **HDR** | OpenEXR, Radiance HDR | | |
 | **Audio** | WAV, MP3, FLAC, OGG Vorbis, AIFF, Opus; M4A and AAC (written with FFmpeg) | | |
 | **Video** (FFmpeg) | MP4, MKV, MOV, WebM | AVI | GIF; audio out as WAV, MP3, FLAC, OGG, AIFF, Opus, M4A, AAC |
 
-Known limits: Windows only; animated GIF converts to video containers (still-image targets take static GIFs); EXR/HDR written to 8/16-bit formats is clamped to 0–1 (no tone mapping); multi-layer PSD is read as its flattened composite (transparent only when the file marks its extra channel as the composite's transparency; a saved selection is ignored); DDS reads the top level of a 2D texture (smaller mip levels are not kept; no arrays, volumes or cube maps) and can write a full mip chain; KTX2 reads only a single-level 2D RGBA8 file.
+Known limits: Windows only; animated GIF converts to video containers (still-image targets take static GIFs); EXR/HDR written to 8/16-bit formats is clamped to 0–1 (no tone mapping); multi-layer PSD is read as its flattened composite (transparent only when the file marks its extra channel as the composite's transparency; a saved selection is ignored); DDS reads the top level of a 2D texture (smaller mip levels are not kept; no arrays, volumes or cube maps) and can write a full mip chain; KTX2 reads only a single-level 2D RGBA8 file; HEIC/HEIF reads the main still image (no bursts, Live Photo video or depth maps), and HDR photos (PQ/HLG) are refused rather than converted with wrong colors.
 
 ### Video
 

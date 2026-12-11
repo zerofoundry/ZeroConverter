@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **HEIC/HEIF photos (iPhone, Android):** `.heic`, `.heif` and `.hif` files convert to any image format, by rename, right-click, watched folder or the command line. Decoding is pure Rust and offline. Rotated, cropped and mirrored photos come out the way the phone shows them, Display P3 colors are converted to sRGB, and grid photos and transparency are supported.
+
+### Changed
+
+- The notification card is a little larger (390 × 158) with more room around the text.
+
 ## 0.2.3
 
 ### Added
