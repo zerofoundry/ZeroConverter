@@ -1541,18 +1541,22 @@ impl WatchFolders {
             return;
         };
 
+        let Some(file_name) = settled.path.file_name().and_then(|n| n.to_str()) else {
+            return;
+        };
+        let file_key = file_name.to_lowercase();
+
+        // Our own outputs, and below files already in the target format, are
+        // recorded as handled: otherwise changing only the target format makes
+        // the next start convert them (and recycle them).
         if is_self_produced(
             &settled.path,
             Some((settled.stamp.vol, settled.stamp.index)),
             settled.stamp.size,
         ) {
+            self.record_stamp(&rule.id, file_key, settled.stamp, StampKind::Converted);
             return;
         }
-
-        let Some(file_name) = settled.path.file_name().and_then(|n| n.to_str()) else {
-            return;
-        };
-        let file_key = file_name.to_lowercase();
         let input_ext = settled
             .path
             .extension()
@@ -1619,6 +1623,7 @@ impl WatchFolders {
 
         let mp4_to_m4a = content == "mp4" && input_ext == "mp4" && rule.target_format == "m4a";
         if !mp4_to_m4a && same_format(content, &rule.target_format) {
+            self.record_stamp(&rule.id, file_key, settled.stamp, StampKind::Converted);
             return;
         }
         if !self.rename_convert.can_route(content, &rule.target_format) {
@@ -3262,6 +3267,42 @@ mod tests {
         assert!(store.baseline_pending.is_empty());
         assert!(store.rules["r-on"].contains_key("a.heic"));
         assert!(store.rules["r-off"].contains_key("b.hif"));
+    }
+
+    /// Our own outputs and files already in the target format are recorded,
+    /// so a later change of target alone does not convert them on next start.
+    #[test]
+    fn outputs_and_target_format_files_count_as_handled() {
+        let registry = Arc::new(ConverterRegistry::standard());
+        let rc = RenameConvert::new(Arc::clone(&registry));
+        let wf = WatchFolders::with_queue_cap(registry, rc, 0);
+        let data = tempfile::tempdir().unwrap();
+        wf.set_data_dir(data.path().to_path_buf());
+        wf.set_ready();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Out");
+        std::fs::create_dir_all(&folder).unwrap();
+        recycling_rule(&wf, "r-out", &folder);
+        let pixel = image::RgbaImage::new(2, 2);
+
+        let already = folder.join("old.webp");
+        pixel.save(&already).unwrap();
+        settle_now(&wf, "r-out", &already);
+
+        let output = folder.join("made.webp");
+        pixel.save(&output).unwrap();
+        state::record_self_produced(&output, &output);
+        settle_now(&wf, "r-out", &output);
+
+        let handled = |name: &str| {
+            settle::list_dir(&folder)
+                .unwrap()
+                .iter()
+                .find(|e| e.name == name)
+                .is_some_and(|e| wf.already_handled("r-out", e))
+        };
+        assert!(handled("old.webp"), "a file already in the target format");
+        assert!(handled("made.webp"), "our own output");
     }
 
     /// Changing only a folder's target format keeps its records: the files
