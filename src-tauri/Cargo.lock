@@ -8059,7 +8059,7 @@ dependencies = [
 
 [[package]]
 name = "zero-converter"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "dunce",
  "image",
@@ -8087,7 +8087,7 @@ dependencies = [
 
 [[package]]
 name = "zero_fs"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "dunce",
  "serde",
@@ -8098,7 +8098,7 @@ dependencies = [
 
 [[package]]
 name = "zeroconverter-cli"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "ctrlc",
  "image",
@@ -8113,7 +8113,7 @@ dependencies = [
 
 [[package]]
 name = "zeroconverter-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "avif-parse",
  "avif-serialize",

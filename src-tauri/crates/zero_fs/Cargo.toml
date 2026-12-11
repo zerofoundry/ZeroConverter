@@ -1,6 +1,6 @@
 [package]
 name = "zero_fs"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 publish = false
 description = "ZeroConverter filesystem safety primitives: root containment, atomic writes, temp workspaces"

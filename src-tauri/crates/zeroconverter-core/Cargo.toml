@@ -1,6 +1,6 @@
 [package]
 name = "zeroconverter-core"
-version = "0.2.3"
+version = "0.2.4"
 description = "ZeroConverter's conversion engine: formats, validation, jobs. No UI, no Tauri."
 authors = ["ZeroFoundry"]
 license = "MIT"
