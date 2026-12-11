@@ -156,8 +156,11 @@ fn encode(image: &DynamicImage, options: &ImageOptions) -> Result<Vec<u8>, AppEr
     let mut output = Vec::new();
     // The host already schedules one conversion job per logical processor.
     // Limit the codec to one thread to avoid nesting N jobs x N workers.
-    let encoder = AvifEncoder::new_with_speed_quality(&mut output, 8, options.quality)
+    let mut encoder = AvifEncoder::new_with_speed_quality(&mut output, 8, options.quality)
         .with_num_threads(Some(1));
+    if let Some(exif) = &options.exif {
+        let _ = encoder.set_exif_metadata(exif.clone());
+    }
     encoder
         .write_image(
             rgba.as_raw(),

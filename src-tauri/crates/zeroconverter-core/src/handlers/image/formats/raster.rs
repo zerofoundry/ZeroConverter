@@ -8,7 +8,7 @@ use crate::conversion::types::FormatDescriptor;
 use crate::handlers::image::options;
 use crate::handlers::image::options::ImageOptions;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat};
+use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat};
 use std::borrow::Cow;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -32,7 +32,7 @@ pub static PNG: ImageFormatModule = ImageFormatModule {
     sniff: |h| h.starts_with(&[0x89, 0x50, 0x4E, 0x47]),
     dimensions: |p| dimensions(p, ImageFormat::Png),
     decode: Some(|p| decode(p, ImageFormat::Png)),
-    encode: Some(|img, _| write(&float_to_int(img, true), ImageFormat::Png)),
+    encode: Some(|img, o| write_exif(&float_to_int(img, true), ImageFormat::Png, o)),
     options: &[],
 };
 
@@ -129,8 +129,8 @@ fn dimensions(path: &Path, format: ImageFormat) -> Result<(u32, u32), AppError> 
 }
 
 /// Decodes and applies the EXIF orientation (JPEG, TIFF, WebP, PNG eXIf),
-/// so outputs, which never carry the source EXIF, look as viewers show the
-/// original.
+/// so outputs look as viewers show the original; the EXIF they carry says
+/// Orientation 1 (`super::super::exif`).
 fn decode(path: &Path, format: ImageFormat) -> Result<DynamicImage, AppError> {
     let mut decoder = image::ImageReader::with_format(open(path)?, format)
         .into_decoder()
@@ -140,6 +140,14 @@ fn decode(path: &Path, format: ImageFormat) -> Result<DynamicImage, AppError> {
         .map_err(|e| AppError::Execute(format!("Failed to decode image: {}", e)))?;
     img.apply_orientation(orientation);
     Ok(img)
+}
+
+/// The raw EXIF block (TIFF bytes) of a JPEG, PNG or WebP, if it has one.
+pub(crate) fn exif(path: &Path, format: ImageFormat) -> Option<Vec<u8>> {
+    let mut decoder = image::ImageReader::with_format(open(path).ok()?, format)
+        .into_decoder()
+        .ok()?;
+    decoder.exif_metadata().ok().flatten()
 }
 
 /// A malformed EXIF block is ignored, as viewers do, rather than failing the file.
@@ -286,14 +294,78 @@ fn write(img: &DynamicImage, format: ImageFormat) -> Result<Vec<u8>, AppError> {
     Ok(out.into_inner())
 }
 
+/// `write`, carrying the source EXIF in PNG (`eXIf`) and lossless WebP.
+fn write_exif(
+    img: &DynamicImage,
+    format: ImageFormat,
+    options: &ImageOptions,
+) -> Result<Vec<u8>, AppError> {
+    let Some(exif) = options.exif.clone() else {
+        return write(img, format);
+    };
+    let mut out = Vec::new();
+    let written = match format {
+        ImageFormat::Png => {
+            let mut encoder = image::codecs::png::PngEncoder::new(&mut out);
+            let _ = encoder.set_exif_metadata(exif);
+            img.write_with_encoder(encoder)
+        }
+        ImageFormat::WebP => {
+            let mut encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut out);
+            let _ = encoder.set_exif_metadata(exif);
+            img.write_with_encoder(encoder)
+        }
+        _ => return write(img, format),
+    };
+    written.map_err(|e| AppError::Execute(format!("Failed to encode output image: {}", e)))?;
+    Ok(out)
+}
+
 /// Lossless (the `image` crate) unless lossy is asked for, then libwebp at
 /// the requested quality.
 fn encode_webp(img: &DynamicImage, options: &ImageOptions) -> Result<Vec<u8>, AppError> {
-    if options.webp_lossy() {
-        encode_webp_lossy(&float_to_int(img, false), options.quality)
-    } else {
-        write(&float_to_int(img, false), ImageFormat::WebP)
+    let img = float_to_int(img, false);
+    if !options.webp_lossy() {
+        return write_exif(&img, ImageFormat::WebP, options);
     }
+    let webp = encode_webp_lossy(&img, options.quality)?;
+    Ok(match &options.exif {
+        Some(exif) => webp_add_exif(webp, exif, img.width(), img.height()),
+        None => webp,
+    })
+}
+
+/// Adds an `EXIF` chunk to a libwebp file. A simple (`VP8 `) file becomes
+/// an extended one: a `VP8X` header first, flagging EXIF. Bytes that are not
+/// the RIFF layout libwebp writes come back unchanged.
+fn webp_add_exif(mut webp: Vec<u8>, exif: &[u8], width: u32, height: u32) -> Vec<u8> {
+    // The grown file must still fit RIFF's 32-bit size.
+    let fits = u32::try_from(webp.len() + exif.len() + 32).is_ok();
+    if !fits || webp.len() < 21 || &webp[..4] != b"RIFF" || &webp[8..12] != b"WEBP" {
+        return webp;
+    }
+    const EXIF_FLAG: u8 = 0x08;
+    match &webp[12..16] {
+        b"VP8X" => webp[20] |= EXIF_FLAG,
+        b"VP8 " => {
+            let mut vp8x = b"VP8X".to_vec();
+            vp8x.extend_from_slice(&10u32.to_le_bytes());
+            vp8x.extend_from_slice(&[EXIF_FLAG, 0, 0, 0]);
+            vp8x.extend_from_slice(&(width - 1).to_le_bytes()[..3]);
+            vp8x.extend_from_slice(&(height - 1).to_le_bytes()[..3]);
+            webp.splice(12..12, vp8x);
+        }
+        _ => return webp,
+    }
+    webp.extend_from_slice(b"EXIF");
+    webp.extend_from_slice(&(exif.len() as u32).to_le_bytes());
+    webp.extend_from_slice(exif);
+    if exif.len() % 2 == 1 {
+        webp.push(0);
+    }
+    let riff_len = (webp.len() - 8) as u32;
+    webp[4..8].copy_from_slice(&riff_len.to_le_bytes());
+    webp
 }
 
 /// Largest width or height a WebP file can hold.
@@ -333,7 +405,11 @@ fn encode_webp_lossy(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, AppErro
 fn encode_jpg(img: &DynamicImage, options: &ImageOptions) -> Result<Vec<u8>, AppError> {
     let img = float_to_int(img, false);
     let mut out = Cursor::new(Vec::new());
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, options.quality);
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, options.quality);
+    // One APP1 segment holds at most 65,533 bytes, `Exif\0\0` included.
+    if let Some(exif) = options.exif.as_ref().filter(|e| e.len() <= 65_527) {
+        let _ = encoder.set_exif_metadata(exif.clone());
+    }
     img.write_with_encoder(encoder)
         .map_err(|e| AppError::Execute(format!("Failed to encode JPEG output image: {}", e)))?;
     Ok(out.into_inner())

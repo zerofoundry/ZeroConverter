@@ -8,6 +8,7 @@ use crate::conversion::types::{
 use std::path::Path;
 
 pub mod execute;
+pub mod exif;
 pub mod formats;
 pub mod options;
 pub mod probe;

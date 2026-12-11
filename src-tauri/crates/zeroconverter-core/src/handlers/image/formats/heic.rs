@@ -187,6 +187,16 @@ fn decode(path: &Path) -> Result<DynamicImage, AppError> {
     }
 }
 
+/// The primary image's EXIF block (TIFF bytes), if it has one.
+pub(crate) fn exif(path: &Path) -> Option<Vec<u8>> {
+    let (bytes, _prepass) = read_and_prepass(path).ok()?;
+    let ctx = heic_rs::context::Context::open(&bytes).ok()?;
+    ctx.exif(ctx.meta.primary)
+        .ok()
+        .flatten()
+        .map(<[u8]>::to_vec)
+}
+
 fn bytes_to_native_u16(bytes: &[u8]) -> Result<Vec<u16>, AppError> {
     if !bytes.len().is_multiple_of(2) {
         return Err(AppError::Execute(
@@ -1021,6 +1031,52 @@ pub(crate) mod tests {
             assert!(handler.execute(&req).unwrap().success);
             assert!(out.exists());
         }
+    }
+
+    #[test]
+    fn heic_exif_is_carried_into_a_jpg_with_orientation_reset() {
+        let ispe = build_ispe(16, 16);
+        let (hvcc, payload) = build_hvcc(QUAD16_ANNEXB, 1, 8);
+        let items = [
+            ItemSpec {
+                id: 1,
+                kind: *b"hvc1",
+                payload,
+                props: vec![(false, &ispe), (true, &hvcc)],
+            },
+            ItemSpec {
+                id: 2,
+                kind: *b"Exif",
+                payload: make_exif_orientation_6_item(),
+                props: vec![],
+            },
+        ];
+        let irefs = [build_iref_entry(b"cdsc", 2, &[1])];
+        let bytes = assemble_heic(b"heic", &[b"mif1"], 1, &items, &irefs, &[], &[]);
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("IMG_0001.heic");
+        std::fs::write(&input, &bytes).unwrap();
+
+        let source = exif(&input).expect("the HEIC's EXIF is read");
+        assert_eq!(source, make_exif_orientation_6_item()[10..]);
+
+        let output = dir.path().join("IMG_0001.jpg");
+        let handler = ImageConverterHandler;
+        let req = request(&input, &output, "jpg");
+        handler.validate(&req).unwrap();
+        assert!(handler.execute(&req).unwrap().success);
+        let mut decoder = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(
+            std::fs::read(&output).unwrap(),
+        ))
+        .unwrap();
+        let carried = image::ImageDecoder::exif_metadata(&mut decoder)
+            .unwrap()
+            .expect("the JPG carries the EXIF");
+        assert_eq!(carried.len(), source.len());
+        assert_eq!(
+            image::metadata::Orientation::from_exif_chunk(&carried),
+            Some(image::metadata::Orientation::NoTransforms)
+        );
     }
 
     #[test]

@@ -102,6 +102,7 @@ pub fn convert(
             ))
         }
     }
+    keep_modified_time(Path::new(&request.input_path), &staged_path);
     zero_fs::commit(&staged_path, &final_path, request.clobber()).map_err(|e| {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
             AppError::Io(format!(
@@ -114,6 +115,17 @@ pub fn convert(
     })?;
     result.output_path = Some(request.output_path.clone());
     Ok(result)
+}
+
+/// The output takes the source's modified time, so a photo converted (and
+/// its original recycled) still sorts by when it was taken. Best effort.
+fn keep_modified_time(input: &Path, output: &Path) {
+    let Ok(modified) = std::fs::metadata(input).and_then(|m| m.modified()) else {
+        return;
+    };
+    if let Ok(file) = std::fs::File::options().write(true).open(output) {
+        let _ = file.set_modified(modified);
+    }
 }
 
 pub struct ConversionPipeline {
