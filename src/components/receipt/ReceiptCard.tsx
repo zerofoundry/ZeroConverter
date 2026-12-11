@@ -39,9 +39,9 @@ export const ReceiptCard: React.FC = () => {
       const titleH = titleRef.current?.offsetHeight ?? 20;
       const bodyH = bodyRef.current?.scrollHeight ?? 20;
       const hintH = hintRef.current ? hintRef.current.offsetHeight + 8 : 0;
-      // 28px vertical padding + 2px borders + 10px header bottom gap + 4px title/body gap
+      // 32px vertical padding + 2px borders + 12px header bottom gap + 4px title/body gap
       const contentH = Math.max(29, titleH + 4 + bodyH + hintH);
-      const totalH = Math.ceil(headH + 10 + contentH + 30);
+      const totalH = Math.ceil(headH + 12 + contentH + 34);
       receiptPage.painted(totalH).catch(() => {});
     });
   }, [receipt]);

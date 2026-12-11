@@ -13,10 +13,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 
 const LABEL: &str = "receipt";
-/// Card width and height bounds in logical pixels.
-const WIDTH: f64 = 396.0;
-const DEFAULT_HEIGHT: f64 = 148.0;
-const MIN_HEIGHT: f64 = 104.0;
+/// Card width and height bounds in logical pixels (ZeroFoundry standard: 390 × 158).
+const WIDTH: f64 = 390.0;
+const DEFAULT_HEIGHT: f64 = 158.0;
+const MIN_HEIGHT: f64 = 158.0;
 const MAX_HEIGHT: f64 = 280.0;
 const MARGIN: f64 = 16.0;
 /// Transparent space around the card inside the window. WebView2 rounds its

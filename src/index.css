@@ -966,7 +966,7 @@ html.zc-receipt-page #root {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border: 1px solid hsl(var(--border-subtle));
   border-radius: 12px;
   background: hsl(var(--surface-1));
@@ -984,7 +984,7 @@ html.zc-receipt-page #root {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .zc-receipt-brand {
   margin: 0;
@@ -1043,7 +1043,7 @@ html.zc-receipt-page #root {
 }
 .zc-receipt-title {
   overflow: hidden;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -1054,7 +1054,7 @@ html.zc-receipt-page #root {
   overflow-y: auto;
   overflow-wrap: anywhere;
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: hsl(var(--text-secondary));
 }
 .zc-receipt-hint {
