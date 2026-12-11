@@ -81,11 +81,21 @@ pub fn sniff(h: &[u8]) -> Option<&'static str> {
         return Some("aiff");
     }
     if at(4, b"ftyp") {
-        use crate::handlers::image::formats::isobmff::{sniff_ftyp_kind, IsobmffKind};
+        use crate::handlers::image::formats::isobmff::{
+            heif_primary_codec, sniff_ftyp_kind, IsobmffKind,
+        };
         return match sniff_ftyp_kind(h) {
             Some(IsobmffKind::Avif) => Some("avif"),
             Some(IsobmffKind::Heic) => cfg!(feature = "heic").then_some("heic"),
-            Some(IsobmffKind::GenericHeif) | None => None,
+            // A plain `mif1` HEIF names no codec in its brands: the primary
+            // item's type says what it holds, when the head reaches it. The
+            // AVIF reader takes such files through the HEIC module.
+            Some(IsobmffKind::GenericHeif) => match heif_primary_codec(h).as_ref() {
+                Some(b"av01") => cfg!(feature = "heic").then_some("avif"),
+                Some(b"hvc1" | b"hev1") => cfg!(feature = "heic").then_some("heic"),
+                _ => None,
+            },
+            None => None,
             Some(IsobmffKind::M4a) => Some("m4a"),
             Some(IsobmffKind::Mov) => Some("mov"),
             Some(IsobmffKind::Mp4) => Some("mp4"),

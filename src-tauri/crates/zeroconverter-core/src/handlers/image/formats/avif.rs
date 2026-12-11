@@ -90,7 +90,7 @@ fn parse_container(path: &Path) -> Result<ParsedAvif, AppError> {
     // avif-parse trusts box sizes for its allocations; check them first.
     let mut reader = BufReader::new(file);
     let transforms = isobmff::inspect(&mut reader, len)?;
-    let mut reader = reader.take(len);
+    let mut reader = with_avif_major_brand(reader.take(len))?;
     let data = avif_parse::read_avif(&mut reader).map_err(map_parse_error)?;
     let meta = data.primary_item_metadata().map_err(map_parse_error)?;
     let width = meta.max_frame_width.get();
@@ -111,6 +111,23 @@ fn parse_container(path: &Path) -> Result<ParsedAvif, AppError> {
         height,
         transforms,
     })
+}
+
+/// avif-parse refuses any major brand but `avif`. A still AV1 image may be
+/// labelled `mif1` there, with `avif` only among its compatible brands or
+/// with no brand naming AV1 at all (the HEIC module hands those over after
+/// reading the item type). The brand is all that is rewritten: avif-parse
+/// reads nothing else from it.
+fn with_avif_major_brand<R: Read>(mut reader: R) -> Result<impl Read, AppError> {
+    let mut head = Vec::with_capacity(12);
+    (&mut reader)
+        .take(12)
+        .read_to_end(&mut head)
+        .map_err(|e| AppError::Probe(format!("Failed to read AVIF: {e}")))?;
+    if head.len() == 12 && &head[4..8] == b"ftyp" && matches!(&head[8..12], b"mif1" | b"miaf") {
+        head[8..12].copy_from_slice(b"avif");
+    }
+    Ok(std::io::Cursor::new(head).chain(reader))
 }
 
 /// The size of the image as shown: after its crop and rotation.
@@ -1484,12 +1501,64 @@ mod tests {
         assert_corners(&bytes, (32, 16), [WHITE, BLUE, GREEN, RED]);
     }
 
+    /// `imir` axis 0 swaps top and bottom, axis 1 left and right (ISO/IEC
+    /// 23008-12:2022 6.5.12, libavif). They were the other way round: a
+    /// Pillow AVIF with Exif orientation 2 came out as orientation 4.
     #[test]
     fn mirror_is_applied_about_either_axis() {
         let bytes = with_properties(&quadrants(), &[(b"imir", vec![0], true)]);
-        assert_corners(&bytes, (32, 16), [GREEN, RED, WHITE, BLUE]);
-        let bytes = with_properties(&quadrants(), &[(b"imir", vec![1], true)]);
         assert_corners(&bytes, (32, 16), [BLUE, WHITE, RED, GREEN]);
+        let bytes = with_properties(&quadrants(), &[(b"imir", vec![1], true)]);
+        assert_corners(&bytes, (32, 16), [GREEN, RED, WHITE, BLUE]);
+    }
+
+    /// The `irot`/`imir` pairs libavif and Pillow write for the mirrored
+    /// Exif orientations.
+    #[test]
+    fn mirror_with_rotation_matches_exif_orientations() {
+        for (orientation, props, size, corners) in [
+            (
+                2,
+                vec![(b"imir", vec![1], true)],
+                (32, 16),
+                [GREEN, RED, WHITE, BLUE],
+            ),
+            (
+                4,
+                vec![(b"imir", vec![0], true)],
+                (32, 16),
+                [BLUE, WHITE, RED, GREEN],
+            ),
+            (
+                5,
+                vec![(b"irot", vec![1], true), (b"imir", vec![0], true)],
+                (16, 32),
+                [RED, BLUE, GREEN, WHITE],
+            ),
+            (
+                7,
+                vec![(b"irot", vec![3], true), (b"imir", vec![0], true)],
+                (16, 32),
+                [WHITE, GREEN, BLUE, RED],
+            ),
+        ] {
+            let props: Vec<(&[u8; 4], Vec<u8>, bool)> = props;
+            eprintln!("Exif orientation {orientation}");
+            assert_corners(&with_properties(&quadrants(), &props), size, corners);
+        }
+    }
+
+    /// avif-parse refuses a major brand other than `avif`; `mif1` with `avif`
+    /// among the compatible brands is a still AVIF all the same.
+    #[test]
+    fn mif1_major_brand_with_avif_compatible_brand_decodes() {
+        let mut bytes = quadrants();
+        assert_eq!(&bytes[8..12], b"avif");
+        // Same length, so no offset moves: major `mif1`, first compatible `avif`.
+        bytes[8..12].copy_from_slice(b"mif1");
+        bytes[16..20].copy_from_slice(b"avif");
+        assert!(sniff(&bytes));
+        assert_corners(&bytes, (32, 16), [RED, GREEN, BLUE, WHITE]);
     }
 
     #[test]
@@ -1503,7 +1572,7 @@ mod tests {
         let bytes = with_properties(
             &quadrants(),
             &[
-                (b"imir", vec![0], true),
+                (b"imir", vec![1], true),
                 (b"irot", vec![1], true),
                 (b"clap", right, true),
             ],
