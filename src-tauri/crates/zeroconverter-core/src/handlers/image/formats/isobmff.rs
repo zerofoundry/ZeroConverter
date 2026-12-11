@@ -18,6 +18,12 @@ pub const MIN_INFE_BYTES: u64 = 12;
 /// Maximum number of tiles allowed in a single HEIC `grid` image.
 pub const MAX_GRID_TILES: u64 = 4096;
 
+/// Most items (`iinf`, `iloc`), item references (`iref`) and property
+/// associations (`ipma`) one file may list. A camera file lists a few dozen,
+/// a 4096-tile grid a few thousand; decoders look these lists up item by
+/// item, so a crafted file listing hundreds of thousands costs minutes.
+pub const MAX_ITEMS: u64 = 16_384;
+
 /// Maximum size accepted for a top-level `ftyp` box when inspecting brands.
 const MAX_FTYP_BYTES: u64 = 64 * 1024;
 
@@ -340,6 +346,12 @@ pub struct HeicContainerInfo {
 fn malformed(label: &str, detail: impl std::fmt::Display) -> AppError {
     AppError::Probe(format!(
         "Malformed {label}: {detail}. The file is damaged or was not written correctly."
+    ))
+}
+
+fn too_many(label: &str, what: &str, count: u64) -> AppError {
+    AppError::Probe(format!(
+        "Unsupported {label}: it lists {count} {what}, more than the {MAX_ITEMS} ZeroConverter reads."
     ))
 }
 
@@ -704,6 +716,8 @@ pub fn inspect_heic<R: Read + Seek>(
             let mut prem_from_ids: Vec<u32> = Vec::new();
             let mut iloc_body: Option<&[u8]> = None;
             let mut idat_body: Option<&[u8]> = None;
+            let mut references = 0u64;
+            let mut associations = 0u64;
 
             for child in children(r.0, label)? {
                 match &child.kind {
@@ -740,7 +754,12 @@ pub fn inspect_heic<R: Read + Seek>(
                             ));
                         }
                         let id_len: usize = if iref_ver == 0 { 2 } else { 4 };
-                        for ref_box in children(ir.0, label)? {
+                        let ref_boxes = children(ir.0, label)?;
+                        references += ref_boxes.len() as u64;
+                        if references > MAX_ITEMS {
+                            return Err(too_many(label, "item references", references));
+                        }
+                        for ref_box in ref_boxes {
                             let mut rr = Bytes(ref_box.body, label);
                             let from_id = if iref_ver == 0 {
                                 u32::from(rr.u16()?)
@@ -770,7 +789,14 @@ pub fn inspect_heic<R: Read + Seek>(
                                     children(prop_box.body, label)?;
                                 }
                                 b"ipma" => {
-                                    check_ipma(prop_box.body, label)?;
+                                    associations += check_ipma(prop_box.body, label)?;
+                                    if associations > MAX_ITEMS {
+                                        return Err(too_many(
+                                            label,
+                                            "property associations",
+                                            associations,
+                                        ));
+                                    }
                                 }
                                 _ => {}
                             }
@@ -841,10 +867,14 @@ fn primary_associations(body: &[u8], item: u32, label: &str) -> Result<Vec<(bool
     Ok(out)
 }
 
-fn check_ipma(body: &[u8], label: &str) -> Result<(), AppError> {
+/// Checks an `ipma` box fits, and returns how many entries it lists.
+fn check_ipma(body: &[u8], label: &str) -> Result<u64, AppError> {
     let mut r = Bytes(body, label);
     let (version, flags) = r.full_box()?;
     let entries = r.u32()?;
+    if u64::from(entries) > MAX_ITEMS {
+        return Err(too_many(label, "property associations", entries.into()));
+    }
     let id_len: u64 = if version < 1 { 2 } else { 4 };
     if u64::from(entries).saturating_mul(id_len + 1) > r.remaining() {
         return Err(malformed(
@@ -864,7 +894,7 @@ fn check_ipma(body: &[u8], label: &str) -> Result<(), AppError> {
         let count = r.u8()?;
         r.take(usize::from(count) * assoc_bytes)?;
     }
-    Ok(())
+    Ok(entries.into())
 }
 
 /// avif-parse reserves room for `entry_count` entries before reading them.
@@ -885,6 +915,9 @@ fn check_iinf_with_types(
         1 => u64::from(r.u32()?),
         _ => return Ok(()),
     };
+    if count > MAX_ITEMS {
+        return Err(too_many(label, "items", count));
+    }
     if count.saturating_mul(MIN_INFE_BYTES) > r.remaining() {
         return Err(malformed(
             label,
@@ -915,32 +948,120 @@ fn check_iinf_with_types(
     Ok(())
 }
 
+/// One `iloc` entry: where an item's bytes are.
+struct ItemLocation {
+    /// 0: offsets into the file; 1: into `idat`.
+    construction_method: u16,
+    data_ref_index: u16,
+    base_offset: u64,
+    /// `(offset, length)` pairs.
+    extents: Vec<(u64, u64)>,
+}
+
 /// avif-parse reserves room for `item_count` locations before reading them.
 fn check_iloc(body: &[u8], label: &str) -> Result<(), AppError> {
+    find_location(body, None, label).map(|_| ())
+}
+
+/// Walks every `iloc` entry, checking each fits in the box and is stored in
+/// the file or in `idat`, and returns the entry for `want` if asked.
+///
+/// Construction method 2 builds an item out of other items' bytes, which
+/// can chain eight deep with many extents apiece: decoders reassemble such a
+/// chain at exponential cost. No camera writes it and avif-parse refuses it,
+/// so it is refused here before any decoder sees it.
+fn find_location(
+    body: &[u8],
+    want: Option<u32>,
+    label: &str,
+) -> Result<Option<ItemLocation>, AppError> {
     let mut r = Bytes(body, label);
     let (version, _) = r.full_box()?;
     if version > 2 {
-        return Ok(());
+        return Ok(None);
     }
-    let sizes = r.u16()?;
-    let base_offset_size = u64::from((sizes >> 4) & 0xF);
+    let sizes = r.u8()?;
+    let (offset_size, length_size) = (sizes >> 4, sizes & 0xF);
+    let sizes = r.u8()?;
+    let base_offset_size = sizes >> 4;
+    let index_size = if version == 0 { 0 } else { sizes & 0xF };
     let count = if version < 2 {
         u64::from(r.u16()?)
     } else {
         u64::from(r.u32()?)
     };
+    if count > MAX_ITEMS {
+        return Err(too_many(label, "item locations", count));
+    }
     // item_ID, construction_method (v1/v2), data_reference_index,
     // base_offset and extent_count: the fewest bytes one item can take.
     let id_len = if version < 2 { 2 } else { 4 };
     let method_len = if version == 0 { 0 } else { 2 };
-    let min_item = id_len + method_len + 2 + base_offset_size + 2;
+    let min_item = id_len + method_len + 2 + u64::from(base_offset_size) + 2;
     if count.saturating_mul(min_item) > r.remaining() {
         return Err(malformed(
             label,
             format_args!("the item location list claims {count} items but has room for fewer"),
         ));
     }
-    Ok(())
+    let extent_len = u64::from(index_size) + u64::from(offset_size) + u64::from(length_size);
+    for _ in 0..count {
+        let item_id = if version < 2 {
+            u32::from(r.u16()?)
+        } else {
+            r.u32()?
+        };
+        let construction_method = if version == 0 { 0 } else { r.u16()? & 0x0F };
+        match construction_method {
+            0 | 1 => {}
+            2 => {
+                return Err(AppError::Probe(format!(
+                    "Unsupported {label}: item {item_id} is built from other items' data \
+                     (`iloc` construction method 2), which ZeroConverter does not read."
+                )))
+            }
+            other => {
+                return Err(malformed(
+                    label,
+                    format_args!("item {item_id} has an unknown storage method ({other})"),
+                ))
+            }
+        }
+        let data_ref_index = r.u16()?;
+        let base_offset = read_sized_u64(&mut r, base_offset_size)?;
+        let extent_count = r.u16()?;
+        // With every field size zero an extent takes no bytes, so only one
+        // ("the whole file") makes sense.
+        if (extent_len == 0 && extent_count > 1)
+            || u64::from(extent_count).saturating_mul(extent_len) > r.remaining()
+        {
+            return Err(malformed(
+                label,
+                format_args!(
+                    "an item location entry claims {extent_count} extents but has room for fewer"
+                ),
+            ));
+        }
+        let keep = want == Some(item_id);
+        let mut extents = Vec::new();
+        for _ in 0..extent_count {
+            read_sized_u64(&mut r, index_size)?;
+            let offset = read_sized_u64(&mut r, offset_size)?;
+            let length = read_sized_u64(&mut r, length_size)?;
+            if keep {
+                extents.push((offset, length));
+            }
+        }
+        if keep {
+            return Ok(Some(ItemLocation {
+                construction_method,
+                data_ref_index,
+                base_offset,
+                extents,
+            }));
+        }
+    }
+    Ok(None)
 }
 
 fn read_sized_u64(r: &mut Bytes<'_, '_>, size: u8) -> Result<u64, AppError> {
@@ -955,6 +1076,8 @@ fn read_sized_u64(r: &mut Bytes<'_, '_>, size: u8) -> Result<u64, AppError> {
     }
 }
 
+/// Number of tiles the primary `grid` item declares, from the first four
+/// bytes of its payload.
 fn read_grid_tiles<R: Read + Seek>(
     iloc_body: &[u8],
     primary_id: u32,
@@ -963,110 +1086,62 @@ fn read_grid_tiles<R: Read + Seek>(
     file_len: u64,
 ) -> Result<Option<u64>, AppError> {
     let label = "HEIC";
-    let mut r = Bytes(iloc_body, label);
-    let (version, _) = r.full_box()?;
-    if version > 2 {
+    let Some(loc) = find_location(iloc_body, Some(primary_id), label)? else {
+        return Ok(None);
+    };
+    if loc.data_ref_index != 0 {
         return Ok(None);
     }
-    let b4 = r.u8()?;
-    let offset_size = b4 >> 4;
-    let length_size = b4 & 0xF;
-    let b5 = r.u8()?;
-    let base_offset_size = b5 >> 4;
-    let index_size = if version == 1 || version == 2 {
-        b5 & 0xF
-    } else {
-        0
-    };
-    let count = if version < 2 {
-        u64::from(r.u16()?)
-    } else {
-        u64::from(r.u32()?)
-    };
-    for _ in 0..count {
-        let item_id = if version < 2 {
-            u32::from(r.u16()?)
+    let mut grid_bytes = Vec::new();
+    for (extent_offset, extent_length) in loc.extents {
+        if grid_bytes.len() >= 4 {
+            break;
+        }
+        if extent_length == 0 {
+            continue;
+        }
+        let to_read = extent_length.min((4 - grid_bytes.len()) as u64) as usize;
+        let offset = loc
+            .base_offset
+            .checked_add(extent_offset)
+            .ok_or_else(|| malformed(label, "item location offset overflows"))?;
+        if loc.construction_method == 0 {
+            let end = offset
+                .checked_add(to_read as u64)
+                .ok_or_else(|| malformed(label, "item location offset overflows"))?;
+            if end > file_len {
+                return Err(malformed(label, "item location points past end of file"));
+            }
+            let mut buf = vec![0u8; to_read];
+            reader
+                .seek(SeekFrom::Start(offset))
+                .map_err(|e| io_error(label, e))?;
+            reader
+                .read_exact(&mut buf)
+                .map_err(|e| io_error(label, e))?;
+            grid_bytes.extend_from_slice(&buf);
         } else {
-            r.u32()?
-        };
-        let construction_method = if version == 0 { 0 } else { r.u16()? & 0x0F };
-        let data_ref_index = r.u16()?;
-        let base_offset = read_sized_u64(&mut r, base_offset_size)?;
-        let extent_count = r.u16()?;
-        let extent_len = u64::from(index_size) + u64::from(offset_size) + u64::from(length_size);
-        if (extent_len == 0 && extent_count > 1)
-            || u64::from(extent_count).saturating_mul(extent_len) > r.remaining()
-        {
-            return Err(malformed(
-                label,
-                format_args!(
-                    "an item location entry claims {extent_count} extents but has room for fewer"
-                ),
-            ));
+            let Some(idat) = idat_body else {
+                return Err(malformed(
+                    label,
+                    "item location uses `idat` construction without an `idat` box",
+                ));
+            };
+            let slice = usize::try_from(offset)
+                .ok()
+                .and_then(|start| {
+                    start
+                        .checked_add(to_read)
+                        .and_then(|end| idat.get(start..end))
+                })
+                .ok_or_else(|| malformed(label, "item location points past end of `idat`"))?;
+            grid_bytes.extend_from_slice(slice);
         }
-        let mut grid_bytes = Vec::new();
-        for _ in 0..extent_count {
-            let _extent_index = read_sized_u64(&mut r, index_size)?;
-            let extent_offset = read_sized_u64(&mut r, offset_size)?;
-            let extent_length = read_sized_u64(&mut r, length_size)?;
-            if item_id == primary_id
-                && data_ref_index == 0
-                && grid_bytes.len() < 4
-                && extent_length > 0
-            {
-                let need = (4 - grid_bytes.len()) as u64;
-                let to_read = extent_length.min(need) as usize;
-                let offset = base_offset
-                    .checked_add(extent_offset)
-                    .ok_or_else(|| malformed(label, "item location offset overflows"))?;
-                match construction_method {
-                    0 => {
-                        let end = offset
-                            .checked_add(to_read as u64)
-                            .ok_or_else(|| malformed(label, "item location offset overflows"))?;
-                        if end > file_len {
-                            return Err(malformed(label, "item location points past end of file"));
-                        }
-                        let mut buf = vec![0u8; to_read];
-                        reader
-                            .seek(SeekFrom::Start(offset))
-                            .map_err(|e| io_error(label, e))?;
-                        reader
-                            .read_exact(&mut buf)
-                            .map_err(|e| io_error(label, e))?;
-                        grid_bytes.extend_from_slice(&buf);
-                    }
-                    1 => {
-                        let Some(idat) = idat_body else {
-                            return Err(malformed(
-                                label,
-                                "item location uses `idat` construction without an `idat` box",
-                            ));
-                        };
-                        let slice = usize::try_from(offset)
-                            .ok()
-                            .and_then(|start| {
-                                start
-                                    .checked_add(to_read)
-                                    .and_then(|end| idat.get(start..end))
-                            })
-                            .ok_or_else(|| {
-                                malformed(label, "item location points past end of `idat`")
-                            })?;
-                        grid_bytes.extend_from_slice(slice);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        if item_id == primary_id {
-            if grid_bytes.len() >= 4 {
-                let rows = u64::from(grid_bytes[2]) + 1;
-                let cols = u64::from(grid_bytes[3]) + 1;
-                return Ok(Some(rows * cols));
-            }
-            return Ok(None);
-        }
+    }
+    if grid_bytes.len() >= 4 {
+        let rows = u64::from(grid_bytes[2]) + 1;
+        let cols = u64::from(grid_bytes[3]) + 1;
+        return Ok(Some(rows * cols));
     }
     Ok(None)
 }
@@ -1357,5 +1432,47 @@ mod tests {
 
         let info2 = inspect_heic(&mut Cursor::new(&file2), file2.len() as u64).unwrap();
         assert_eq!(info2.grid_tiles, Some(6));
+    }
+
+    #[test]
+    fn iloc_and_iinf_walks_refuse_items_built_from_items_and_overlong_lists() {
+        let file_with = |meta_child: Vec<u8>| {
+            let mut meta = hdlr_pict();
+            meta.extend(pitm_v0(1));
+            meta.extend(meta_child);
+            let mut file = ftyp(b"heic", &[b"mif1"]);
+            file.extend(full_box(b"meta", 0, 0, &meta));
+            file
+        };
+        // iloc v1, one item, one 8-byte extent, stored with `method`.
+        let iloc_v1 = |method: u8| {
+            let mut body = vec![0x44, 0x00, 0, 1, 0, 1, 0, method, 0, 0, 0, 1];
+            body.extend([0u8; 8]);
+            full_box(b"iloc", 1, 0, &body)
+        };
+        for (method, expected) in [(2, "construction method 2"), (3, "unknown storage method")] {
+            let file = file_with(iloc_v1(method));
+            for err in [
+                inspect_heic(&mut Cursor::new(&file), file.len() as u64).unwrap_err(),
+                inspect(&mut Cursor::new(&file), file.len() as u64).unwrap_err(),
+            ] {
+                assert!(
+                    matches!(&err, AppError::Probe(m) if m.contains(expected)),
+                    "unexpected error: {err:?}"
+                );
+            }
+        }
+        let file = file_with(iloc_v1(1));
+        inspect_heic(&mut Cursor::new(&file), file.len() as u64).unwrap();
+
+        // An item list longer than MAX_ITEMS is refused before it is walked.
+        let mut iinf = 20_000u16.to_be_bytes().to_vec();
+        iinf.resize(2 + 20_000 * MIN_INFE_BYTES as usize, 0);
+        let file = file_with(full_box(b"iinf", 0, 0, &iinf));
+        let err = inspect_heic(&mut Cursor::new(&file), file.len() as u64).unwrap_err();
+        assert!(
+            matches!(&err, AppError::Probe(m) if m.contains("20000 items")),
+            "unexpected error: {err:?}"
+        );
     }
 }
