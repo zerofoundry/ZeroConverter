@@ -32,7 +32,7 @@ use std::path::Path;
 use std::ptr::{self, NonNull};
 use yuv::{YuvPlanarImage, YuvRange, YuvStandardMatrix};
 
-mod container;
+use super::isobmff;
 
 const MAX_COMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -51,11 +51,11 @@ pub static MODULE: ImageFormatModule = ImageFormatModule {
     options: &[&options::QUALITY],
 };
 
-/// Matches single-image (`avif`) and animated (`avis`) ISO BMFF headers so
-/// animated files reach `dimensions`/`validate` and get an explicit message
-/// instead of "unknown image format".
+/// Matches single-image (`avif`, `mif1+avif`) and animated (`avis`, `mif1+avis`)
+/// ISO BMFF headers so animated files reach `dimensions`/`validate` and get an
+/// explicit message instead of "unknown image format".
 fn sniff(header: &[u8]) -> bool {
-    header.len() >= 12 && &header[4..8] == b"ftyp" && matches!(&header[8..12], b"avif" | b"avis")
+    isobmff::is_avif(header)
 }
 
 struct ParsedAvif {
@@ -63,7 +63,7 @@ struct ParsedAvif {
     /// Coded size of the primary item, before `transforms`.
     width: u32,
     height: u32,
-    transforms: container::Transforms,
+    transforms: isobmff::Transforms,
 }
 
 fn map_parse_error(err: avif_parse::Error) -> AppError {
@@ -89,7 +89,7 @@ fn parse_container(path: &Path) -> Result<ParsedAvif, AppError> {
     }
     // avif-parse trusts box sizes for its allocations; check them first.
     let mut reader = BufReader::new(file);
-    let transforms = container::inspect(&mut reader, len)?;
+    let transforms = isobmff::inspect(&mut reader, len)?;
     let mut reader = reader.take(len);
     let data = avif_parse::read_avif(&mut reader).map_err(map_parse_error)?;
     let meta = data.primary_item_metadata().map_err(map_parse_error)?;

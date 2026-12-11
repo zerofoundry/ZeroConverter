@@ -81,13 +81,15 @@ pub fn sniff(h: &[u8]) -> Option<&'static str> {
         return Some("aiff");
     }
     if at(4, b"ftyp") {
-        let brand = h.get(8..12).unwrap_or_default();
-        return Some(match brand {
-            b"avif" | b"avis" => "avif",
-            b"M4A " | b"M4B " => "m4a",
-            b"qt  " => "mov",
-            _ => "mp4",
-        });
+        use crate::handlers::image::formats::isobmff::{sniff_ftyp_kind, IsobmffKind};
+        return match sniff_ftyp_kind(h) {
+            Some(IsobmffKind::Avif) => Some("avif"),
+            Some(IsobmffKind::Heic) => cfg!(feature = "heic").then_some("heic"),
+            Some(IsobmffKind::GenericHeif) | None => None,
+            Some(IsobmffKind::M4a) => Some("m4a"),
+            Some(IsobmffKind::Mov) => Some("mov"),
+            Some(IsobmffKind::Mp4) => Some("mp4"),
+        };
     }
     if at(0, b"\x1A\x45\xDF\xA3") {
         // EBML header; its DocType says Matroska or WebM.
@@ -163,6 +165,7 @@ pub fn canonical_ext(ext: &str) -> String {
     let e = ext.trim().trim_start_matches('.').to_ascii_lowercase();
     match e.as_str() {
         "jpeg" | "jpe" | "jfif" => "jpg".into(),
+        "heif" | "hif" => "heic".into(),
         "tif" => "tiff".into(),
         "aif" | "aifc" => "aiff".into(),
         "m4b" => "m4a".into(),
@@ -295,5 +298,44 @@ mod tests {
         assert!(honest_extension("opus", "ogg"));
         assert!(honest_extension("opus", "oga"));
         assert!(!honest_extension("ogg", "opus"));
+    }
+
+    #[test]
+    fn sniffs_heic_and_heif_ftyp_brands() {
+        let expected_heic = cfg!(feature = "heic").then_some("heic");
+        for brand in [
+            b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs",
+        ] {
+            let mut hdr = b"\0\0\0\x14ftyp".to_vec();
+            hdr.extend_from_slice(brand);
+            hdr.extend_from_slice(b"\0\0\0\0mif1");
+            assert_eq!(sniff(&hdr), expected_heic, "major={brand:?}");
+        }
+
+        assert_eq!(
+            sniff(b"\0\0\0\x18ftypmif1\0\0\0\0heic\0\0\0\0"),
+            expected_heic
+        );
+        assert_eq!(
+            sniff(b"\0\0\0\x18ftypmif1\0\0\0\0heix\0\0\0\0"),
+            expected_heic
+        );
+        assert_eq!(
+            sniff(b"\0\0\0\x18ftypmif1\0\0\0\0avif\0\0\0\0"),
+            Some("avif")
+        );
+        // Generic HEIF (`mif1` / `msf1` without AVIF or HEVC brands) must not fall back to mp4.
+        assert_eq!(sniff(b"\0\0\0\x18ftypmif1\0\0\0\0miaf\0\0\0\0"), None);
+        assert_eq!(sniff(b"\0\0\0\x14ftypmsf1\0\0\0\0miaf"), None);
+    }
+
+    #[test]
+    fn heif_and_hif_extensions_canonicalize_to_heic() {
+        assert_eq!(canonical_ext("heif"), "heic");
+        assert_eq!(canonical_ext("hif"), "heic");
+        assert_eq!(canonical_ext(".HIF"), "heic");
+        assert!(honest_extension("heic", "heif"));
+        assert!(honest_extension("heic", "hif"));
+        assert!(honest_extension("heic", "heic"));
     }
 }

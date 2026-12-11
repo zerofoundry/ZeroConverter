@@ -12,8 +12,9 @@ name = "zeroconverter"
 path = "src/main.rs"
 
 [features]
-default = ["mp3"]
+default = ["mp3", "heic"]
 mp3 = ["zeroconverter-core/mp3"]
+heic = ["zeroconverter-core/heic"]
 
 [dependencies]
 zeroconverter-core = { path = "../zeroconverter-core", default-features = false }

@@ -20,8 +20,15 @@ This is the project's engineering reading of the license, not legal advice. Re-c
 
 - Video conversion starts `ffmpeg.exe`/`ffprobe.exe` as separate processes. The installer does **not** contain FFmpeg. On first use the app asks, then downloads one pinned build (`PIN` in `src-tauri/crates/zeroconverter-core/src/handlers/video/pin.rs`) from the [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds) project (formerly BtbN/FFmpeg-Builds), `win64-lgpl` release (static, LGPL-2.1-or-later configuration, no x264/x265), verifies its SHA-256 (or, if that build has been removed upstream, the current `win64-lgpl` 8.1 build under the `latest` tag, verified against the `checksums.sha256` published with it) and stores it, with the build's `LICENSE.txt`, in the app data folder.
 - ZeroConverter code never selects `libx264`/`libx265`. H.264 is encoded with NVENC, QSV, AMF, Windows Media Foundation or OpenH264 (BSD), whichever the machine offers; container changes copy streams. A user's own `ffmpeg` on `PATH` is used as-is if no downloaded copy exists and is never redistributed.
-- Because FFmpeg is neither linked nor shipped, LGPL obligations for it rest with the party that distributes it (FFmpeg-Builds, downloading on the user's request). Re-check this if the project ever bundles or mirrors the binary. H.264, HEVC and AAC are patent-encumbered formats; see [docs/VIDEO.md](docs/VIDEO.md).
+- Because FFmpeg is neither linked nor shipped, LGPL obligations for it rest with the party that distributes it (FFmpeg-Builds, downloading on the user's request). Re-check this if the project ever bundles or mirrors the binary. H.264, HEVC (including HEIC) and AAC are patent-encumbered formats; see [docs/VIDEO.md](docs/VIDEO.md).
 - New Rust crates for this feature: `ureq` (HTTP client, MIT OR Apache-2.0, Windows TLS via the OS) and `zip` (MIT) with its `flate2` backend; both are used only by the one-time FFmpeg download.
+
+## HEIC/HEIF decoding: `heic-rs` (MIT OR Apache-2.0), built into the app
+
+ZeroConverter reads `.heic`, `.heif`, and `.hif` still images with [`heic-rs`](https://github.com/tbraun96/heic-rs) (`0.1.5`, `MIT OR Apache-2.0`, [crates.io](https://crates.io/crates/heic-rs)), a pure-Rust HEVC/HEIF decoder.
+
+- **Optional.** HEIC decoding is behind the `heic` Cargo feature (enabled by default). Building with `--no-default-features` compiles the engine and the command line without `heic-rs` and without HEIC/HEIF/HIF input support.
+- **Read-only / patent note.** ZeroConverter only decodes HEIC/HEIF inputs (`can_write` is `false`) and never encodes HEVC. HEVC (including HEIC) is a patent-encumbered format; see [docs/VIDEO.md](docs/VIDEO.md).
 
 ## Fonts (SIL Open Font License 1.1)
 
@@ -46,6 +53,7 @@ The four notification sounds (`src-tauri/assets/notification-*.wav`) were genera
 | `mp3lame-encoder`, `mp3lame-sys` | MP3 encoding | LGPL-3.0 |
 | `libwebp-sys` (libwebp, built from its bundled source) | Lossy WebP encoding | MIT (crate); libwebp BSD-3-Clause with Google's patent grant. Both texts (`vendor/COPYING` and `vendor/PATENTS`) are in `licenses/THIRD_PARTY_LICENSES.txt` |
 | `avif-parse`, `rav1d`, `yuv` | AVIF container parsing and pure-Rust AV1 decoding | MPL-2.0 (`avif-parse`), BSD-2-Clause (`rav1d`), BSD-3-Clause OR Apache-2.0 (`yuv`) |
+| `heic-rs` (`0.1.5`, [upstream](https://github.com/tbraun96/heic-rs)) | Pure-Rust HEIC/HEIF/HIF still-image decoding (optional `heic` Cargo feature, on by default) | MIT OR Apache-2.0 |
 | `vorbis_rs` (`aotuv_lancer_vorbis_sys`, `ogg_next_sys`, built from bundled C source) | Ogg Vorbis encoding | BSD-3-Clause (`vorbis_rs`, libvorbis + aoTuV/Lancer, libogg; bundled `COPYING` texts are included in `licenses/THIRD_PARTY_LICENSES.txt`, and so is the `vorbis_rs` notice, which the crate does not publish and is kept in `licenses/notices/`) |
 
 This table lists the main dependencies, not every transitive one; `cargo license` in `src-tauri/` prints the full list for the locked versions. Preserve MPL notices and required source offers for any covered modified files. The complete [MPL-2.0 license text](licenses/MPL-2.0.txt) is included for reference; verify shipment of every license text applicable to the final bundle.

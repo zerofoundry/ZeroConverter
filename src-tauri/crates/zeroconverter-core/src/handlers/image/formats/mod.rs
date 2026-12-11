@@ -28,6 +28,9 @@ pub mod avif;
 pub mod dds;
 pub mod exr;
 pub mod hdr;
+#[cfg(feature = "heic")]
+pub mod heic;
+pub mod isobmff;
 pub mod jxl;
 pub mod ktx2;
 pub mod psd;
@@ -71,6 +74,8 @@ pub static MODULES: &[&ImageFormatModule] = &[
     &raster::TIFF,
     &raster::GIF,
     &avif::MODULE,
+    #[cfg(feature = "heic")]
+    &heic::MODULE,
     &dds::MODULE,
     &exr::MODULE,
     &hdr::MODULE,

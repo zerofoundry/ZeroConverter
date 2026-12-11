@@ -8,10 +8,12 @@ publish = false
 edition = "2021"
 
 [features]
-default = ["mp3"]
+default = ["mp3", "heic"]
 # MP3 encoding through LAME (LGPL, linked statically). Off: MP3 can still be
 # read, but not written.
 mp3 = ["dep:mp3lame-encoder"]
+# HEIC/HEIF/HIF read-only input through pure-Rust heic-rs (MIT OR Apache-2.0).
+heic = ["dep:heic-rs"]
 # The app's one-time FFmpeg download (HTTP + zip). The command line leaves it
 # off, so it links no network client at all.
 ffmpeg-download = ["dep:ureq", "dep:zip"]
@@ -33,6 +35,7 @@ jxl-oxide = { version = "0.12.6", default-features = false, features = ["image"]
 avif-parse = "=2.1.0"
 rav1d = { version = "=1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 yuv = { version = "=0.8.21", default-features = false }
+heic-rs = { version = "=0.1.5", default-features = false, features = ["std"], optional = true }
 hound = "3.5"
 flac-codec = { version = "1.3", default-features = false }
 mp3lame-encoder = { version = "0.2", optional = true }

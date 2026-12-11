@@ -21,9 +21,11 @@ name = "tauri_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-default = ["mp3"]
+default = ["mp3", "heic"]
 # MP3 writing through LAME (LGPL). `--no-default-features` builds without it.
 mp3 = ["zeroconverter-core/mp3"]
+# HEIC/HEIF/HIF input through heic-rs. `--no-default-features` builds without it.
+heic = ["zeroconverter-core/heic"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

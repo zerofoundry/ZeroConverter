@@ -1172,4 +1172,129 @@ mod tests {
             }
         );
     }
+
+    #[test]
+    fn heic_heif_and_hif_renames_convert_and_respect_honest_extensions() {
+        let known_heic = |id: &str| ["heic", "heif", "hif", "png", "jpg", "webp"].contains(&id);
+        let route_heic = |src: &str, dst: &str| {
+            let readable = ["heic", "png", "jpg", "webp"];
+            let writable = ["png", "jpg", "webp"];
+            readable.contains(&src) && writable.contains(&dst) && src != dst
+        };
+        let eval = |old: &str, new: &str, content: &str| {
+            decide(
+                Path::new(old),
+                Path::new(new),
+                Content::Known(content),
+                known_heic,
+                route_heic,
+            )
+        };
+
+        // Direct `.heic`, `.heif`, and `.hif` conversions with and without marks.
+        assert_eq!(
+            eval("C:/p/photo.heic", "C:/p/photo.jpg", "heic"),
+            Decision::Convert {
+                source: "heic".into(),
+                target: "jpg".into(),
+                modifiers: Modifiers::default(),
+                final_path: "C:/p/photo.jpg".into(),
+            }
+        );
+        assert_eq!(
+            eval("C:/p/photo.heif", "C:/p/photo.webp&@1080", "heic"),
+            Decision::Convert {
+                source: "heic".into(),
+                target: "webp".into(),
+                modifiers: Modifiers {
+                    keep_original: true,
+                    max_size: Some(1080),
+                    ..Default::default()
+                },
+                final_path: "C:/p/photo.webp".into(),
+            }
+        );
+        assert_eq!(
+            eval("C:/p/camera.hif", "C:/p/camera.png", "heic"),
+            Decision::Convert {
+                source: "heic".into(),
+                target: "png".into(),
+                modifiers: Modifiers::default(),
+                final_path: "C:/p/camera.png".into(),
+            }
+        );
+
+        // Hidden-extension Explorer renames with `.heif` and `.hif`.
+        assert_eq!(
+            eval("C:/p/photo.heif", "C:/p/photo.jpg.heif", "heic"),
+            Decision::Convert {
+                source: "heic".into(),
+                target: "jpg".into(),
+                modifiers: Modifiers::default(),
+                final_path: "C:/p/photo.jpg".into(),
+            }
+        );
+        assert_eq!(
+            eval("C:/p/camera.hif", "C:/p/camera.webp&.hif", "heic"),
+            Decision::Convert {
+                source: "heic".into(),
+                target: "webp".into(),
+                modifiers: Modifiers {
+                    keep_original: true,
+                    ..Default::default()
+                },
+                final_path: "C:/p/camera.webp".into(),
+            }
+        );
+
+        // Same-format spelling renames between `.heic` / `.heif` / `.hif` stay untouched.
+        for (from, to) in [
+            ("C:/p/photo.heic", "C:/p/photo.heif"),
+            ("C:/p/photo.heif", "C:/p/photo.hif"),
+            ("C:/p/photo.hif", "C:/p/photo.heic"),
+        ] {
+            assert!(
+                !may_need_sniff(Path::new(from), Path::new(to), known_heic),
+                "{from} -> {to} must not need sniff"
+            );
+            assert_eq!(eval(from, to, "heic"), Decision::Ignore, "{from} -> {to}");
+        }
+
+        // Fixing a misnamed file whose bytes are HEIC to `.heif` or `.hif` is ignored;
+        // renaming it to `.jpg` reports Mismatch rather than silently converting.
+        assert_eq!(
+            eval("C:/p/misnamed.png", "C:/p/misnamed.heif", "heic"),
+            Decision::Ignore
+        );
+        assert_eq!(
+            eval("C:/p/misnamed.png", "C:/p/misnamed.hif", "heic"),
+            Decision::Ignore
+        );
+        assert_eq!(
+            eval("C:/p/misnamed.png", "C:/p/misnamed.jpg", "heic"),
+            Decision::Mismatch {
+                expected: "png".into(),
+                actual: Some("heic".into()),
+            }
+        );
+
+        // HEIC/HEIF/HIF remain read-only targets.
+        for target_ext in ["heic", "heif", "hif"] {
+            assert_eq!(
+                eval("C:/p/photo.png", &format!("C:/p/photo.{target_ext}"), "png"),
+                Decision::Unsupported {
+                    source: "png".into(),
+                    target: "heic".into(),
+                }
+            );
+        }
+        assert_eq!(
+            decide_folder(
+                Path::new("C:/p/Album"),
+                Path::new("C:/p/Album.heic"),
+                |id| ["png", "jpg", "webp"].contains(&id)
+            ),
+            None
+        );
+    }
 }

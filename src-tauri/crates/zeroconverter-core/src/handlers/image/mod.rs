@@ -308,6 +308,8 @@ mod tests {
         }));
         let bytes = match format {
             "svg" => br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>"#.to_vec(),
+            #[cfg(feature = "heic")]
+            "heic" => formats::heic::tests::HEIC_FIXTURE.to_vec(),
             "jxl" => formats::jxl::tests::JXL_FIXTURE.to_vec(),
             "gif" => {
                 let mut out = std::io::Cursor::new(Vec::new());

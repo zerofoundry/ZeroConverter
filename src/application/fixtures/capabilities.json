@@ -438,6 +438,18 @@
           "needs_ffmpeg": false
         },
         {
+          "id": "heic",
+          "canonical_extension": "heic",
+          "aliases": [
+            "heif",
+            "hif"
+          ],
+          "can_read": true,
+          "can_write": false,
+          "options": [],
+          "needs_ffmpeg": false
+        },
+        {
           "id": "dds",
           "canonical_extension": "dds",
           "aliases": [],
@@ -1270,6 +1282,25 @@
         },
         {
           "input": "avif",
+          "outputs": [
+            "png",
+            "jpg",
+            "webp",
+            "bmp",
+            "tiff",
+            "avif",
+            "dds",
+            "exr",
+            "hdr",
+            "ktx2",
+            "qoi",
+            "tga",
+            "ico",
+            "pdf"
+          ]
+        },
+        {
+          "input": "heic",
           "outputs": [
             "png",
             "jpg",

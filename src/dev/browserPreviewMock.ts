@@ -6,7 +6,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import i18n from "../i18n";
 
-const rw = (id: string, ext = id) => ({ id, canonical_extension: ext, aliases: [], can_read: true, can_write: true });
+const rw = (id: string, ext = id) => ({ id, canonical_extension: ext, aliases: [] as string[], can_read: true, can_write: true });
 const ro = (id: string, ext = id) => ({ ...rw(id, ext), can_write: false });
 const wo = (id: string, ext = id) => ({ ...rw(id, ext), can_read: false });
 
@@ -14,6 +14,7 @@ const viaFfmpeg = (id: string) => ({ ...rw(id), needs_ffmpeg: true });
 const woViaFfmpeg = (id: string) => ({ ...wo(id), needs_ffmpeg: true });
 const imageDescriptors = [
   rw("png"), rw("jpg"), rw("webp"), rw("bmp"), rw("tiff"), rw("ico"), rw("qoi"), rw("tga"), rw("avif"),
+  { ...ro("heic"), aliases: ["heif", "hif"] },
   rw("dds"), rw("ktx2"), rw("exr"), rw("hdr"), ro("svg"), ro("gif"), ro("psd"), ro("jxl"),
   wo("pdf"), woViaFfmpeg("mp4"), woViaFfmpeg("mkv"), woViaFfmpeg("mov"), woViaFfmpeg("webm"),
 ];
