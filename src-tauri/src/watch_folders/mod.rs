@@ -18,7 +18,7 @@ use crate::core::conversion::traits::ExecContext;
 use crate::core::conversion::types::{
     find_descriptor, large_input, AssetFamily, ConversionRequest, OutputFormat,
 };
-use crate::core::sniff::{canonical_ext, same_format, sniff_file};
+use crate::core::sniff::{canonical_ext, same_format, sniff_file, try_sniff_file};
 use crate::i18n::{join_sentences, tr, tr_n};
 use crate::receipt::{Receipt, Tone};
 use crate::rename_convert::{
@@ -595,6 +595,72 @@ impl WatchFolders {
         if dirty {
             let _ = self.persist_rules(app);
         }
+        self.queue_legacy_baseline();
+    }
+
+    /// A state file from 0.2.3 or earlier: every rule waits for
+    /// [`Self::baseline_if_pending`].
+    fn queue_legacy_baseline(&self) {
+        let ids: Vec<String> = self
+            .rules
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|r| r.id.clone())
+            .collect();
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        if !store.skips_recorded {
+            store.skips_recorded = true;
+            store.baseline_pending = ids;
+            if let Some(sf) = self.state_file_path() {
+                store.save(&sf);
+            }
+        }
+    }
+
+    /// 0.2.3 and earlier recorded nothing for a file they could not read, so
+    /// HEIC photos can sit unrecorded in a watched folder. Each rule from
+    /// such a state file is baselined once, when its watch starts and before
+    /// its rescan (a folder out of reach on the first start waits until it is
+    /// back): files of formats read since are taken as handled, like the
+    /// files of a newly added folder, so an update never converts (or
+    /// recycles) them by surprise. "Convert existing files" still reaches
+    /// them. Formats added later need no entry here: from now on a skipped
+    /// file is recorded when it is seen.
+    fn baseline_if_pending(&self, rule_id: &str) {
+        const READ_SINCE_0_2_3: &[&str] = &["heic"];
+        let pending = {
+            let store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+            store.baseline_pending.iter().any(|id| id == rule_id)
+        };
+        let Some(folder) = pending.then(|| self.rule_folder(rule_id)).flatten() else {
+            return;
+        };
+        // Listed without the lock: an offline network folder can take a while.
+        let Ok(entries) = settle::list_dir(&folder) else {
+            return;
+        };
+        let newly_readable = |name: &str| {
+            Path::new(name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| READ_SINCE_0_2_3.contains(&canonical_ext(e).as_str()))
+        };
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        for e in entries {
+            let key = e.name.to_lowercase();
+            let recorded = store
+                .rules
+                .get(rule_id)
+                .is_some_and(|m| m.contains_key(&key));
+            if !e.is_dir && !recorded && newly_readable(&e.name) {
+                store.record_existing(rule_id, key, e.vol, e.index, e.size, e.mtime);
+            }
+        }
+        store.baseline_pending.retain(|id| id != rule_id);
+        if let Some(sf) = self.state_file_path() {
+            store.save(&sf);
+        }
     }
 
     /// Writes the rules to the settings file. The copy is taken inside the
@@ -825,17 +891,8 @@ impl WatchFolders {
                     }
                     restart_watcher =
                         path_changed || prev.dir_id != rule.dir_id || prev.enabled != rule.enabled;
-                    if path_changed || prev.target_format != rule.target_format || convert_existing
-                    {
-                        clear_all_stamps = true;
-                    } else {
-                        if prev.options != rule.options {
-                            clear_non_conv = true;
-                        }
-                        if !prev.allow_large && rule.allow_large {
-                            clear_large = true;
-                        }
-                    }
+                    (clear_all_stamps, clear_non_conv, clear_large) =
+                        records_to_forget(prev, &rule, path_changed, convert_existing);
                     rules[idx] = rule.clone();
                 }
                 None => {
@@ -1406,6 +1463,10 @@ impl WatchFolders {
         watching: bool,
         replaced_or_deleted: bool,
     ) {
+        if watching {
+            // Before the rescan that follows a start.
+            self.baseline_if_pending(rule_id);
+        }
         let mut auto_paused_name: Option<String> = None;
         let mut new_gen: Option<u64> = None;
         let mut any_back = false;
@@ -1526,20 +1587,28 @@ impl WatchFolders {
             }
         };
 
-        let content = match sniff_file(&settled.path) {
-            Some(c) => c,
-            None => {
-                // Non-media files (`.txt`, `.zip`) are ignored silently. A file
+        // A file the app cannot convert is recorded as skipped, so a format a
+        // later version learns to read never converts (or recycles) it on
+        // that version's first start. "Convert existing files" clears it.
+        let sniffed = try_sniff_file(&settled.path);
+        let content = match sniffed {
+            Ok(Some(c)) => c,
+            unknown => {
+                // Non-media files (`.txt`, `.zip`) are skipped silently. A file
                 // whose extension claims a routable format for `rule.target_format`
                 // but failed sniffing is damaged: record once and report in batch.
                 let mp4_to_m4a_ext = input_ext == "mp4" && rule.target_format == "m4a";
-                if !input_ext.is_empty()
+                let damaged = !input_ext.is_empty()
                     && (mp4_to_m4a_ext || !same_format(&input_ext, &rule.target_format))
                     && self
                         .rename_convert
-                        .can_route(&input_ext, &rule.target_format)
-                {
+                        .can_route(&input_ext, &rule.target_format);
+                // A file that could not be opened at all is not recorded: it
+                // is tried again on the next scan.
+                if damaged || unknown.is_ok() {
                     self.record_stamp(&rule.id, file_key, settled.stamp, StampKind::Failed);
+                }
+                if damaged {
                     if let Some(app) = app {
                         self.record_batch_event(app, &rule, |b| b.counts.failed += 1);
                     }
@@ -1549,9 +1618,11 @@ impl WatchFolders {
         };
 
         let mp4_to_m4a = content == "mp4" && input_ext == "mp4" && rule.target_format == "m4a";
-        if (!mp4_to_m4a && same_format(content, &rule.target_format))
-            || !self.rename_convert.can_route(content, &rule.target_format)
-        {
+        if !mp4_to_m4a && same_format(content, &rule.target_format) {
+            return;
+        }
+        if !self.rename_convert.can_route(content, &rule.target_format) {
+            self.record_stamp(&rule.id, file_key, settled.stamp, StampKind::Failed);
             return;
         }
 
@@ -2190,6 +2261,28 @@ impl WatchFolders {
         self.quitting.store(false, Ordering::SeqCst);
         self.reconcile_watchers_and_badges(app);
     }
+}
+
+/// Which records an edit of `prev` into `rule` forgets: all of them, the
+/// failed and skipped ones, or the over-100 MB ones. A new target alone
+/// forgets nothing: the files already in the folder stay handled (they used
+/// to convert, and be recycled, on the next start) until "Convert existing
+/// files now".
+fn records_to_forget(
+    prev: &WatchFolderRule,
+    rule: &WatchFolderRule,
+    path_changed: bool,
+    convert_existing: bool,
+) -> (bool, bool, bool) {
+    if path_changed || convert_existing {
+        return (true, false, false);
+    }
+    let same_target = prev.target_format == rule.target_format;
+    (
+        false,
+        same_target && prev.options != rule.options,
+        !prev.allow_large && rule.allow_large,
+    )
 }
 
 /// Pauses every rule except the one for `folder` (found by path, old path
@@ -3060,6 +3153,157 @@ mod tests {
         assert!(
             wf.store.lock().unwrap().rules["r-old"].contains_key("renamed.png"),
             "the record follows the rename"
+        );
+    }
+
+    /// Updating to a version that reads HEIC never converts the HEIC photos
+    /// that already sat in a watched folder (0.2.3 recorded nothing for
+    /// them), while a HEIC dropped in after the start is routed and "Convert
+    /// existing files" still reaches the old one. A file the app cannot
+    /// convert is recorded from now on, so the next new format is safe too.
+    #[cfg(feature = "heic")]
+    #[test]
+    fn an_update_that_reads_a_new_format_leaves_old_files_alone() {
+        const HEIC_HEAD: &[u8] = b"\0\0\0\x14ftypheic\0\0\0\0mif1";
+        // Queue cap 0: a routed file comes back as a delayed arrival instead
+        // of being decoded, which proves the route without a real HEIC.
+        let registry = Arc::new(ConverterRegistry::standard());
+        let rc = RenameConvert::new(Arc::clone(&registry));
+        let wf = WatchFolders::with_queue_cap(registry, rc, 0);
+        let data = tempfile::tempdir().unwrap();
+        wf.set_data_dir(data.path().to_path_buf());
+        let (tx, rx) = std::sync::mpsc::channel();
+        wf.raw_tx.set(tx).unwrap();
+        wf.set_ready();
+
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Photos");
+        std::fs::create_dir_all(&folder).unwrap();
+        let old = folder.join("IMG_0001.HEIC");
+        std::fs::write(&old, HEIC_HEAD).unwrap();
+        let old_heif = folder.join("scan.heif");
+        std::fs::write(&old_heif, HEIC_HEAD).unwrap();
+        recycling_rule(&wf, "r-up", &folder);
+        assert!(!wf.store.lock().unwrap().skips_recorded, "a 0.2.3 store");
+
+        // First start of this version: the old HEICs count as handled, so the
+        // start rescan never lists them.
+        wf.queue_legacy_baseline();
+        wf.baseline_if_pending("r-up");
+        let handled = |name: &str| {
+            settle::list_dir(&folder)
+                .unwrap()
+                .iter()
+                .find(|e| e.name == name)
+                .is_some_and(|e| wf.already_handled("r-up", e))
+        };
+        assert!(handled("IMG_0001.HEIC") && handled("scan.heif"));
+        assert!(wf.store.lock().unwrap().skips_recorded);
+
+        // Runs once: a HEIC that arrives later is not swept up by it.
+        let new = folder.join("IMG_0002.heic");
+        std::fs::write(&new, HEIC_HEAD).unwrap();
+        wf.queue_legacy_baseline();
+        wf.baseline_if_pending("r-up");
+        assert!(!handled("IMG_0002.heic"));
+        settle_now(&wf, "r-up", &new);
+        match rx.recv_timeout(Duration::from_secs(5)).unwrap() {
+            RawWatchMsg::Arrival { path, .. } => assert_eq!(path, new),
+            other => panic!("expected the new HEIC to be routed, got {other:?}"),
+        }
+
+        // A file no format claims is recorded, not just skipped.
+        let notes = folder.join("notes.txt");
+        std::fs::write(&notes, b"not an image").unwrap();
+        settle_now(&wf, "r-up", &notes);
+        assert!(handled("notes.txt"));
+
+        // "Convert existing files" reaches the old ones again.
+        wf.scan_rule_now("r-up").unwrap();
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            RawWatchMsg::Rescan {
+                cold_start: true,
+                ..
+            }
+        ));
+        assert!(!handled("IMG_0001.HEIC") && !handled("scan.heif") && !handled("notes.txt"));
+        assert!(old.is_file() && old_heif.is_file());
+    }
+
+    /// A folder out of reach on the first start after the update (a USB
+    /// drive that was out) is baselined when its watch starts later, before
+    /// its rescan, instead of having its old HEICs converted then.
+    #[test]
+    fn an_offline_folder_is_baselined_when_it_is_back() {
+        let (wf, _data) = test_harness();
+        let dir = tempfile::tempdir().unwrap();
+        let online = dir.path().join("Online");
+        let offline = dir.path().join("Offline");
+        std::fs::create_dir_all(&online).unwrap();
+        std::fs::write(online.join("a.heic"), b"x").unwrap();
+        recycling_rule(&wf, "r-on", &online);
+        recycling_rule(&wf, "r-off", &offline);
+
+        wf.queue_legacy_baseline();
+        wf.baseline_if_pending("r-on");
+        wf.baseline_if_pending("r-off");
+        assert_eq!(wf.store.lock().unwrap().baseline_pending, ["r-off"]);
+
+        std::fs::create_dir_all(&offline).unwrap();
+        std::fs::write(offline.join("b.HIF"), b"x").unwrap();
+        // Saved and loaded again (the app restarted meanwhile).
+        wf.set_data_dir(wf.data_dir_clone().unwrap());
+        wf.queue_legacy_baseline();
+        assert_eq!(wf.store.lock().unwrap().baseline_pending, ["r-off"]);
+        wf.baseline_if_pending("r-off");
+
+        let store = wf.store.lock().unwrap();
+        assert!(store.baseline_pending.is_empty());
+        assert!(store.rules["r-on"].contains_key("a.heic"));
+        assert!(store.rules["r-off"].contains_key("b.hif"));
+    }
+
+    /// Changing only a folder's target format keeps its records: the files
+    /// already handled are not converted (and recycled) on the next start.
+    #[test]
+    fn a_new_target_alone_keeps_the_records() {
+        let folder = tempfile::tempdir().unwrap();
+        let rule = |target: &str, allow_large: bool| WatchFolderRule {
+            id: "r".into(),
+            enabled: true,
+            path: folder.path().to_string_lossy().into_owned(),
+            dir_id: None,
+            target_format: target.into(),
+            recycle_original: true,
+            overwrite: false,
+            allow_large,
+            options: serde_json::Map::new(),
+        };
+        let webp = rule("webp", false);
+        let mut jpg = rule("jpg", false);
+        jpg.options.insert("quality".into(), 80.into());
+        assert_eq!(
+            records_to_forget(&webp, &jpg, false, false),
+            (false, false, false)
+        );
+        assert_eq!(
+            records_to_forget(&webp, &rule("jpg", true), false, false),
+            (false, false, true)
+        );
+        let mut webp_q = rule("webp", false);
+        webp_q.options.insert("quality".into(), 80.into());
+        assert_eq!(
+            records_to_forget(&webp, &webp_q, false, false),
+            (false, true, false)
+        );
+        assert_eq!(
+            records_to_forget(&webp, &jpg, true, false),
+            (true, false, false)
+        );
+        assert_eq!(
+            records_to_forget(&webp, &jpg, false, true),
+            (true, false, false)
         );
     }
 
