@@ -5,6 +5,15 @@
 ### Added
 
 - **HEIC/HEIF photos (iPhone, Android):** `.heic`, `.heif` and `.hif` files convert to any image format, by rename, right-click, watched folder or the command line. Decoding is pure Rust and offline. Rotated, cropped and mirrored photos come out the way the phone shows them, Display P3 colors are converted to sRGB, and grid photos and transparency are supported.
+- HDR photos (PQ or HLG) and broken or crafted HEIC files are refused with a clear message instead of converting with wrong colors, using up memory or freezing the app.
+
+### Fixed
+
+- **Converted photos keep their date, place and camera:** the EXIF data (date taken, GPS, camera model) now goes into JPG, PNG, WebP and AVIF outputs, with the rotation flag reset because the pixels are already upright, and every converted file keeps the original file's modified date. Before, both were lost and the original went to the Recycle Bin.
+- AVIF images that ask to be mirrored were mirrored the wrong way (upside down instead of left-right, and the other way round).
+- AVIF files that start with the general `mif1` brand now convert instead of being refused.
+- Files a watched folder cannot convert are now remembered, so a later update that learns their format does not suddenly convert old files. HEIC files already in watched folders are left alone after this update; **Convert existing files now** still reaches them.
+- Changing only a watched folder's target format no longer makes the app convert, on the next start, files it had already handled.
 
 ### Changed
 
