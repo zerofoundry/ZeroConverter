@@ -107,8 +107,12 @@ pub struct WatchStateStore {
     pub pending_badge_cleanup: Vec<String>,
     /// Files the app saw but could not convert are recorded too. Missing
     /// from files written by 0.2.3 and earlier, which recorded nothing for
-    /// them (see `baseline_newly_readable_files`).
+    /// them (see `baseline_if_pending`).
     pub skips_recorded: bool,
+    /// Rules from such a file whose folder has not been baselined yet (it
+    /// was out of reach): done when their watch starts.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub baseline_pending: Vec<String>,
 }
 
 impl WatchStateStore {
@@ -307,6 +311,7 @@ impl WatchStateStore {
 
     pub fn retain_rules(&mut self, valid_ids: &[String]) {
         self.rules.retain(|id, _| valid_ids.contains(id));
+        self.baseline_pending.retain(|id| valid_ids.contains(id));
     }
 }
 
