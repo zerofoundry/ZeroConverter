@@ -4,10 +4,10 @@ SignPath Foundation accepted **ZeroConverter** on 2026-12-14 and provisioned `Ze
 
 ## Account setup (in this exact order)
 
-1. Open the SignPath **Welcome to SignPath** email and create/sign in to the account; **accept the ZeroConverter [OSS] organization invitation**.
-2. Only after accepting that invitation, open the **CI user's notification email address needs confirmation** email and confirm the address.
+1. **Done (verified 2026-12-14):** The SignPath invitation was accepted; the user belongs to `ZeroConverter [OSS]`.
+2. **Done (verified 2026-12-14):** The `CI builds` notification address was confirmed; the CI user is ACTIVE.
 3. In SignPath, add the predefined trusted build system **GitHub.com** to the organization, then link it to the ZeroConverter project. Install the official SignPath GitHub App for the public `zerofoundry/ZeroConverter` repository if the source/build policy uses it. Verify the repository selection is the public repo, not the unrelated private `BatuhanMalkoc/ZeroConverter`.
-4. In the SignPath project, upload a **sample of the actual NSIS installer wrapped in a ZIP** and create/review an artifact configuration for a ZIP with one nested Windows PE installer. Only sign ZeroConverter's own code; do not blindly sign bundled third-party executables or libraries with our certificate. Use wildcard version handling for `ZeroConverter_*_x64-setup.exe`.
+4. In the SignPath project, add a new **artifact configuration** with slug **`zeroconverter-installer-v1`**, using the checked-in `.signpath/artifact-configurations/zeroconverter-installer-v1.xml`. Optionally upload the current unsigned NSIS installer **inside a ZIP** to inspect the structure. The XML matches exactly one `ZeroConverter_*_x64-setup.exe` and signs only the outer installer. Review and save it in SignPath. Do not sign bundled third-party executables with our certificate.
 5. Keep the **test-signing** policy linked to the self-signed **test** certificate. No production signing until SignPath Foundation reviews this integration and imports the real certificate.
 
 ## GitHub repository settings
@@ -15,15 +15,15 @@ SignPath Foundation accepted **ZeroConverter** on 2026-12-14 and provisioned `Ze
 Under `zerofoundry/ZeroConverter` > Settings > Secrets and variables > Actions, configure:
 
 - **Secret** `SIGNPATH_API_TOKEN`: a scoped SignPath API token with permission to submit a signing request to this project. Never commit it.
-- **Variable** `SIGNPATH_ORGANIZATION_ID`: exact SignPath organization ID from the new organization.
-- **Variable** `SIGNPATH_PROJECT_SLUG`: exact slug of the ZeroConverter project that you create/configure in SignPath.
-- **Variable** `SIGNPATH_TEST_POLICY_SLUG`: exact slug of the self-signed test certificate's signing policy.
+- **Variable** `SIGNPATH_ORGANIZATION_ID`: **already configured** to the verified SignPath organization ID (2026-12-14).
+- **Variable** `SIGNPATH_PROJECT_SLUG`: **still needed**: copy the *Slug* field (not the display name) from the existing ZeroConverter project in SignPath.
+- **Variable** `SIGNPATH_TEST_POLICY_SLUG`: **already configured** as `test-signing` (2026-12-14).
 
-If SignPath does not use the project's default artifact configuration, adjust `artifact-configuration-slug` in the workflow explicitly to select the correct ZIP-root configuration (and review the configuration again before running).
+The workflow explicitly uses artifact configuration **`zeroconverter-installer-v1`**. It must exist in SignPath exactly as checked in before starting the test.
 
 ## Smoke test
 
-1. Review the GitHub pull request for `.github/workflows/signpath-test.yml`, merge it after the account, app and policy are ready (or manually run on its source branch).
+1. Review the GitHub pull request for `.github/workflows/signpath-test.yml`, merge it after the GitHub App, exact project slug, artifact configuration, API token and policy are ready. `workflow_dispatch` on GitHub requires the workflow file to exist on the default branch.
 2. From Actions > SignPath test signing > Run workflow, start one manual run. There is no push/PR auto-sign, and this workflow does not create a GitHub Release.
 3. GitHub-hosted Windows runner builds the Rust CLI and NSIS installer from the public source. It uploads the exact unsigned installer as a GitHub Actions artifact. The official pinned SignPath action submits the GitHub artifact ID for origin verification.
 4. Approve the test signing request in SignPath if the policy requires it; observe the signed test artifact returned to the workflow. Download it and independently inspect the signature. Because the test certificate is self-signed, Windows may report an untrusted chain; **do not share this test build as a public release**.
