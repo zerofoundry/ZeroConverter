@@ -31,6 +31,10 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: SignPath test verifier regression checks
+        shell: pwsh
+        run: ./scripts/verify-signpath-test.tests.ps1
+
       - run: npm ci
       - run: npm run build
       - run: npm run check:frontend-boundaries

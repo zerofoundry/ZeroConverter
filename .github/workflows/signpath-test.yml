@@ -10,11 +10,31 @@ permissions:
 
 jobs:
   build-and-test-sign:
-    if: github.repository == 'zerofoundry/ZeroConverter'
+    if: github.repository == 'zerofoundry/ZeroConverter' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     steps:
       - name: Checkout the public source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check test-signing configuration
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_TEST_POLICY_SLUG: ${{ vars.SIGNPATH_TEST_POLICY_SLUG }}
+          SIGNPATH_TEST_CERTIFICATE_SHA256: ${{ vars.SIGNPATH_TEST_CERTIFICATE_SHA256 }}
+        run: |
+          foreach ($name in 'SIGNPATH_API_TOKEN', 'SIGNPATH_ORGANIZATION_ID', 'SIGNPATH_PROJECT_SLUG', 'SIGNPATH_TEST_POLICY_SLUG', 'SIGNPATH_TEST_CERTIFICATE_SHA256') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Required test-signing setting is missing: $name"
+            }
+          }
+          if ($env:SIGNPATH_TEST_POLICY_SLUG -cne 'test-signing') {
+            throw 'This workflow only permits the test-signing policy.'
+          }
+          if ($env:SIGNPATH_TEST_CERTIFICATE_SHA256 -notmatch '\A[0-9A-Fa-f]{64}\z') {
+            throw 'Test certificate SHA-256 must contain exactly 64 hexadecimal characters.'
+          }
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -33,22 +53,24 @@ jobs:
         run: |
           cargo build --release --locked -p zeroconverter-cli --manifest-path src-tauri/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $metadata = cargo metadata --format-version 1 --no-deps --manifest-path src-tauri/Cargo.toml | ConvertFrom-Json
+          $metadata = cargo metadata --locked --format-version 1 --no-deps --manifest-path src-tauri/Cargo.toml | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $binary = Join-Path $metadata.target_directory 'release/zeroconverter.exe'
           if (!(Test-Path -LiteralPath $binary)) { throw 'CLI binary missing' }
-          $actual = (& $binary version --json | ConvertFrom-Json).version
+          $versionJson = & $binary version --json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $actual = ($versionJson | ConvertFrom-Json).version
           $expected = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           if ($actual -ne $expected) { throw "CLI version $actual does not equal app version $expected" }
           New-Item -ItemType Directory -Force src-tauri/cli | Out-Null
           Copy-Item -LiteralPath $binary -Destination src-tauri/cli/zeroconverter.exe -Force
       - name: Build unsigned Windows installer (not the release command)
-        run: npx tauri build --bundles nsis
+        run: npx tauri build --bundles nsis -- --locked
       - name: Locate the exact unsigned installer
         id: installer
         shell: pwsh
         run: |
-          $metadata = cargo metadata --format-version 1 --no-deps --manifest-path src-tauri/Cargo.toml | ConvertFrom-Json
+          $metadata = cargo metadata --locked --format-version 1 --no-deps --manifest-path src-tauri/Cargo.toml | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
           $setup = Join-Path $metadata.target_directory "release/bundle/nsis/$($conf.productName)_$($conf.version)_x64-setup.exe"
@@ -77,23 +99,18 @@ jobs:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_TEST_POLICY_SLUG }}
+          signing-policy-slug: test-signing
           artifact-configuration-slug: zeroconverter-installer-v1
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed
       - name: Verify signed installer (test certificate, not production)
         shell: pwsh
+        env:
+          UNSIGNED_INSTALLER: ${{ steps.installer.outputs.file }}
+          SIGNPATH_TEST_CERTIFICATE_SHA256: ${{ vars.SIGNPATH_TEST_CERTIFICATE_SHA256 }}
         run: |
-          $files = @(Get-ChildItem signed -Recurse -File -Filter 'ZeroConverter_*_x64-setup.exe')
-          if ($files.Count -ne 1) { throw "Expected one signed installer, found $($files.Count)" }
-          $sig = Get-AuthenticodeSignature -LiteralPath $files[0].FullName
-          # Test certificates may not chain to a publicly trusted root on the runner.
-          if (!$sig.SignerCertificate) { throw 'Signed installer has no signer certificate' }
-          Write-Host "Signer subject: $($sig.SignerCertificate.Subject)"
-          Write-Host "Authenticode status: $($sig.Status) (test certificate)"
-          $hash = (Get-FileHash $files[0].FullName -Algorithm SHA256).Hash
-          Write-Host "Signed installer SHA-256: $hash"
+          ./scripts/verify-signpath-test.ps1 -SignedDirectory signed -UnsignedInstaller $env:UNSIGNED_INSTALLER -ExpectedCertificateSha256 $env:SIGNPATH_TEST_CERTIFICATE_SHA256
       - name: Upload signed test installer for inspection
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
