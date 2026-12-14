@@ -20,6 +20,7 @@ $fakeStore | Add-Member ScriptMethod Add { param($cert) $script:operations.Add++
 $fakeStore | Add-Member ScriptMethod Remove { param($cert) $script:operations.Remove++; $this.Certificates.Remove($cert) }
 $fakeStore | Add-Member ScriptMethod Close { $script:operations.Close++ }
 
+function Test-SignPathTestAdministrator { $script:isAdministrator }
 function New-SignPathTestRootStore { $script:operations.Create++; $script:fakeStore }
 function Get-AuthenticodeSignature {
     param([string]$LiteralPath)
@@ -35,6 +36,7 @@ function Invoke-Case {
     $env:GITHUB_REPOSITORY = 'zerofoundry/ZeroConverter'
     $env:GITHUB_REF = 'refs/heads/main'
     $script:operations = @{ Create = 0; Open = 0; Add = 0; Remove = 0; Close = 0 }
+    $script:isAdministrator = $true
     $script:signatureCalls = 0
     $script:fakeStore.Certificates.Clear()
     $script:before = [pscustomobject]@{ Status = 'NotTrusted'; SignerCertificate = $certificate; SignatureType = 'Authenticode'; TimeStamperCertificate = $certificate }
@@ -68,6 +70,7 @@ try {
     Invoke-Case 'local PC rejected before trust' { $env:GITHUB_ACTIONS = '' } 'disposable GitHub-hosted'
     Invoke-Case 'persistent runner rejected before trust' { $env:RUNNER_ENVIRONMENT = 'self-hosted' } 'disposable GitHub-hosted'
     Invoke-Case 'non-main branch rejected' { $env:GITHUB_REF = 'refs/heads/feature' } 'main branch'
+    Invoke-Case 'non-admin runner rejected before trust' { $script:isAdministrator = $false } 'requires administrator privileges'
     Invoke-Case 'malformed pin rejected' { $script:arguments.ExpectedCertificateSha256 = 'bad' } '64 hexadecimal'
     Invoke-Case 'different version filename rejected' {
         Rename-Item -LiteralPath "$temporary/signed/ZeroConverter_0.2.5_x64-setup.exe" -NewName 'ZeroConverter_0.2.4_x64-setup.exe'

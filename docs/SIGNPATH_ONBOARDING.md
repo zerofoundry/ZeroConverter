@@ -29,9 +29,9 @@ GitHub's `upload-artifact` creates a ZIP. The XML selects exactly one `ZeroConve
 
 The test policy restricts the build source to the public repository, `main`, and the named workflow. It does not require a manual approval, as provisioned for test signing. The future production policy and its human approval process are separate.
 
-The first hosted attempt with the pinned v3 action was rejected by the SignPath Pipeline Connector because it could not retrieve a GitHub App token. Before retrying, verify that the [official SignPath GitHub App](https://github.com/apps/signpath) is installed and active for `zerofoundry`, with repository access covering `ZeroConverter`. A subsequent authenticated GitHub API check confirmed that the SignPath App is not installed in `zerofoundry`. The generic SignPath documentation describes a no-App fallback, but that path did not succeed for this run. If the installation and repository access are already correct, ask Foundation to investigate the connector's token retrieval.
+The first hosted attempt with the pinned v3 action was rejected by the SignPath Pipeline Connector because it could not retrieve a GitHub App token. An authenticated GitHub API check then confirmed that the App was not installed in `zerofoundry`. The maintainer subsequently installed the [official SignPath GitHub App](https://github.com/apps/signpath). On 2026-12-14, the authenticated GitHub API and installation page confirmed installation `192838936` is active, with **Only select repositories** and exactly **`zerofoundry/ZeroConverter`** selected. The generic SignPath documentation describes a no-App fallback, but that path did not succeed for the first run. Keep this installation active and its repository access intact; if token retrieval fails despite that, ask Foundation to investigate the connector.
 
-The [public App permission record](https://api.github.com/apps/signpath), checked on 2026-12-14, requests read access to Actions, contents and metadata, plus write access to repository administration and organization administration. Selecting only `ZeroConverter` limits repository scope; it does not narrow the organization-level administration permission. The maintainer must review and approve this new access before installation. If that organization permission is not acceptable, ask Foundation for a supported alternative that preserves trusted origin verification. Do not bypass the requirement by relaxing the policy or silently downgrading the signing action.
+The [public App permission record](https://api.github.com/apps/signpath), checked on 2026-12-14, requests read access to Actions, contents and metadata, plus write access to repository administration and organization administration. Selecting only `ZeroConverter` limits repository scope; it does not narrow the organization-level administration permission. The maintainer reviewed the disclosed permissions and performed the installation. Future installations or permission expansions require the maintainer's review. If that organization permission becomes unacceptable, ask Foundation for a supported alternative that preserves trusted origin verification. Do not bypass the requirement by relaxing the policy or silently downgrading the signing action.
 
 ## GitHub settings
 
@@ -56,7 +56,7 @@ The artifact configuration slug is explicitly fixed to `zeroconverter-installer-
 3. Open Actions → **SignPath test signing** → **Run workflow**, choose `main`.
 4. The GitHub-hosted Windows runner builds the CLI and NSIS installer from the same public source and uploads the unsigned installer.
 5. The official pinned SignPath action submits the artifact ID. SignPath verifies its origin using the project's trusted build system and origin policy.
-6. The returned artifact must have the **exact expected installer filename** and the pinned test certificate. The verifier temporarily trusts only that certificate **on the disposable GitHub-hosted Windows runner**, requires Authenticode status `Valid`, and removes the temporary trust in `finally`. It must never install this certificate into the maintainer's personal certificate store.
+6. The returned artifact must have the **exact expected installer filename** and the pinned test certificate. The verifier temporarily trusts only that certificate in **LocalMachine Root on the disposable GitHub-hosted Windows runner**, requires Authenticode status `Valid`, and removes the temporary trust in `finally`. It must never install this certificate into the maintainer's personal certificate store.
 7. Inspect the signed-test artifact and the SignPath signing-request record. The self-signed certificate is not publicly trusted; do not distribute this artifact as a stable update.
 8. After a successful run, provide the repository/workflow link, signing-request link, and artifact-configuration details to SignPath Foundation for review. Wait for its production certificate before enabling production signing.
 
@@ -68,7 +68,7 @@ A YAML/schema check and a successful ordinary CI run do **not** establish succes
 
 - **Passed:** required-settings preflight, CLI release build and version match, NSIS installer build, exact unsigned-installer check, and GitHub artifact upload.
 - **Blocked:** the signing submission returned HTTP 400 with `Failed to retrieve GitHub App token` and instructed that the official SignPath App be installed and not suspended.
-- **Not completed:** no signing-request ID was returned; signed-installer verification and signed-artifact upload were skipped. Successful signing and origin verification remain unproven.
+- **Not completed:** no signing-request ID was returned; signed-installer verification and signed-artifact upload were skipped. That attempt did not establish successful signing or origin verification.
 
 The reported GitHub App token is separate from the repository's `SIGNPATH_API_TOKEN`. This failure does not establish that the secret value is invalid or that it authenticated successfully.
 
@@ -77,6 +77,14 @@ The only artifact is the unsigned ZIP `zeroconverter-unsigned-installer`, ID `16
 ```text
 82f9d1ca7a9814ed5709d4db3b8f714d282ee91ea7b70be28a800c1797dfb102
 ```
+
+### Hosted attempt after App installation (2026-12-14)
+
+[Run 49316850653](https://github.com/zerofoundry/ZeroConverter/actions/runs/49316850653), on source commit `abefcbdb0170b45305a70aff87a25536d293df48`, successfully built and submitted the installer. [SignPath request 2ffdaa00-1130-4623-915b-f75d2969ae38](https://app.signpath.io/Web/75cca2e6-3be7-461e-ad4a-d9785daa4d4c/SigningRequests/2ffdaa00-1130-4623-915b-f75d2969ae38) completed at 15:17:09 UTC. Its verification record identifies the public repository, `main`, the exact commit, `.github/workflows/signpath-test.yml`, and this GitHub Actions run. The App-token blocker is resolved.
+
+The subsequent Windows Authenticode verification did not complete during the observed period. Its original `CurrentUser` Root import uses an API [documented to show an interactive Windows trust dialog](https://github.com/dotnet/runtime/issues/24160). There were no intermediate log markers, so the exact blocked native call was not established. The verifier now uses `LocalMachine` Root, adds progress markers, and has a five-minute workflow-step timeout. GitHub documents its Windows hosted VMs as administrators, and each standard job receives a fresh VM. The same hosted-only guard, certificate pin, required `Valid` status, timestamp, preservation of existing certificates, and `finally` cleanup remain. A forced job termination can interrupt `finally`; the disposable VM is the outer cleanup boundary. Never run this trust operation on a personal computer or persistent runner.
+
+The SignPath result is real signing evidence; it does not substitute for a successful hosted verification and signed-artifact upload. Those gates must pass in a subsequent run before reporting the whole workflow successful.
 
 ## Preserve automatic updates during production migration
 
