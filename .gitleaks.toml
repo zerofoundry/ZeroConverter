@@ -7,3 +7,8 @@ condition = "AND"
 regexTarget = "match"
 paths = ['''(^|[/\\])src-tauri[/\\]tauri\.conf\.json$''']
 regexes = ['''pubkey["\s:]+"?dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUzM0E5NkNDMEY3QkQyOEYKUldTUDBuc1B6Slk2NDdyb1hLYzNrMmFsSnc3SGFJRGlNZVdrWHpRamhPNnVOaU1qVWNQVGRmbjgK''']
+
+[[rules]]
+id = "required-check-fixture"
+description = "Non-secret marker for the required check test"
+regex = "ZC_TEST_ONLY_20261216_REQUIRED_SCAN"
