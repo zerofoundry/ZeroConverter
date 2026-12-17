@@ -67,7 +67,7 @@ pub async fn wheel_configure(
                 s.wheel_files = shortcuts.files;
                 s.wheel_clipboard = shortcuts.clipboard;
             })?;
-            let held = crate::wheel::apply(&crate::settings::load(&app));
+            let held = crate::wheel::apply(&app, &crate::settings::load(&app));
             crate::tray::refresh(&app);
             Ok(status(&app, held))
         })

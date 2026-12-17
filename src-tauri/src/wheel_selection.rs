@@ -91,12 +91,47 @@ pub(crate) fn over_shell(x: i32, y: i32) -> bool {
 pub(crate) fn capture(x: i32, y: i32) -> Result<Vec<PathBuf>> {
     let _apartment = Apartment::init()?;
     let point = POINT { x, y };
-    stable_selection(|| source(point), |origin| read(origin, point)).map(|snapshot| snapshot.paths)
+    let result = stable_selection(|| source(point), |origin| read(origin, point)).map(|s| s.paths);
+    if result.is_err() {
+        // Explorer may have restarted. Ask for fresh services next time.
+        SERVICES.with(|s| s.take());
+    }
+    result
 }
 
-struct Apartment(());
+/// Creating these costs most of a capture, so the wheel thread keeps them.
+/// They are bound to that thread's apartment and never leave it.
+struct Services {
+    shell: IShellWindows,
+    automation: IUIAutomation,
+}
+thread_local! {
+    static SERVICES: std::cell::RefCell<Option<Services>> = const { std::cell::RefCell::new(None) };
+}
+
+fn services<T>(use_them: impl FnOnce(&Services) -> Result<T>) -> Result<T> {
+    SERVICES.with(|cell| {
+        if cell.borrow().is_none() {
+            // SAFETY: called inside the apartment that capture holds open.
+            let made = unsafe {
+                Services {
+                    shell: CoCreateInstance(&ShellWindows, None, CLSCTX_ALL)
+                        .map_err(|_| "shell")?,
+                    automation: CoCreateInstance(&CUIAutomation, None, CLSCTX_ALL)
+                        .map_err(|_| "automation")?,
+                }
+            };
+            *cell.borrow_mut() = Some(made);
+        }
+        use_them(cell.borrow().as_ref().ok_or("services")?)
+    })
+}
+
+/// Joins this thread to a single-threaded apartment until dropped. The wheel
+/// thread holds one for its whole life, so the services above stay usable.
+pub(crate) struct Apartment(());
 impl Apartment {
-    fn init() -> Result<Self> {
+    pub(crate) fn init() -> Result<Self> {
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
             .ok()
             .map_err(|_| "sta")?;
@@ -168,9 +203,6 @@ unsafe fn browser(dispatch: IDispatch) -> Result<IShellBrowser> {
     provider
         .QueryService(&SID_STopLevelBrowser)
         .map_err(|_| "browser")
-}
-unsafe fn shell() -> Result<IShellWindows> {
-    CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).map_err(|_| "shell")
 }
 unsafe fn desktop(shell: &IShellWindows) -> Result<IShellView> {
     let dispatch = shell
@@ -247,8 +279,7 @@ unsafe fn hovered_name(view: HWND, point: POINT) -> Result<Option<String>> {
     if under != view && !IsChild(view, under).as_bool() {
         return Err("outside_view");
     }
-    let automation: IUIAutomation =
-        CoCreateInstance(&CUIAutomation, None, CLSCTX_ALL).map_err(|_| "automation")?;
+    let automation = services(|s| Ok(s.automation.clone()))?;
     let walker = automation.ControlViewWalker().map_err(|_| "walker")?;
     let mut element = automation.ElementFromPoint(point).map_err(|_| "hit_test")?;
     let mut pid = 0;
@@ -315,7 +346,7 @@ fn read(origin: Source, point: POINT) -> Result<Snapshot> {
     // SAFETY: capture owns this thread’s STA until both reads and all COM drops finish.
     // Handles from other processes are only passed back to Win32 for identity checks.
     unsafe {
-        let shell = shell()?;
+        let shell = services(|s| Ok(s.shell.clone()))?;
         let active = if origin.tab.is_some() {
             explorer(&shell, origin)?
         } else {

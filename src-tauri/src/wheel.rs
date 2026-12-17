@@ -5,7 +5,7 @@ use crate::{receipt, rename_convert::debug, settings, wheel_clipboard, wheel_sel
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc, Mutex,
     },
     time::{Duration, Instant},
@@ -102,6 +102,77 @@ static THREAD: AtomicU32 = AtomicU32::new(0);
 static WANTED: Mutex<Wanted> = Mutex::new([None; 2]);
 static SUSPENDED: Mutex<bool> = Mutex::new(false);
 static REPLIES: Mutex<Vec<mpsc::Sender<[bool; 2]>>> = Mutex::new(Vec::new());
+/// A wheel page that is already loaded and hidden, for the next key press.
+static SPARE: Mutex<Option<String>> = Mutex::new(None);
+const PAGE: &str = "index.html#/wheel";
+
+fn build(app: &AppHandle, label: &str) -> tauri::Result<tauri::WebviewWindow> {
+    tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(PAGE.into()))
+        .title("ZeroConverter")
+        .inner_size(680.0, 680.0)
+        .visible(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .build()
+}
+
+/// Loads the next wheel in the background, after `wait`, while a shortcut is on.
+/// No lock is held while the window is made: making it needs the main thread,
+/// which may itself be waiting on `closed`.
+pub(crate) fn prepare(app: &AppHandle, wait: Duration) {
+    static BUILDING: AtomicBool = AtomicBool::new(false);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(wait);
+        let on = || locked(&WANTED).iter().any(Option::is_some);
+        if !on() || locked(&SPARE).is_some() || BUILDING.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let label = format!("wheel-{}", uuid::Uuid::new_v4());
+        if let Ok(window) = build(&app, &label) {
+            let mut spare = locked(&SPARE);
+            if spare.is_none() && on() {
+                *spare = Some(label);
+            } else {
+                drop(spare);
+                let _ = window.destroy();
+            }
+        }
+        BUILDING.store(false, Ordering::Release);
+    });
+}
+
+/// Frees the waiting window while both shortcuts are off.
+fn release_spare(app: &AppHandle) {
+    if let Some(label) = locked(&SPARE).take() {
+        if let Some(window) = tauri::Manager::get_webview_window(app, &label) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+/// A window is gone. After a used wheel, get the next one ready.
+pub(crate) fn closed(app: &AppHandle, label: &str) {
+    if !label.starts_with("wheel-") {
+        return;
+    }
+    discard(label);
+    let was_spare = {
+        let mut spare = locked(&SPARE);
+        let was = spare.as_deref() == Some(label);
+        if was {
+            *spare = None;
+        }
+        was
+    };
+    if !was_spare {
+        prepare(app, Duration::from_millis(400));
+    }
+}
 
 fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -125,14 +196,21 @@ pub(crate) fn start(app: &AppHandle, settings: &settings::Settings) {
     if started.is_err() {
         warning(app, "wheel.conflict");
     }
+    // Leave the first seconds after start to the main window.
+    prepare(app, Duration::from_secs(3));
 }
 
 /// Registers what the settings now say and tells which keys are held.
 /// Waits for the wheel thread: never call it on the main thread.
-pub(crate) fn apply(settings: &settings::Settings) -> [bool; 2] {
+pub(crate) fn apply(app: &AppHandle, settings: &settings::Settings) -> [bool; 2] {
     // Saving ends a recording, whichever of the two calls arrives first.
     *locked(&SUSPENDED) = false;
     *locked(&WANTED) = wanted(settings);
+    if settings.wheel {
+        prepare(app, Duration::ZERO);
+    } else {
+        release_spare(app);
+    }
     reload()
 }
 
@@ -163,7 +241,7 @@ pub(crate) fn toggle(app: &AppHandle) {
             eprintln!("{e}");
         }
         let now = settings::load(&app);
-        let held = apply(&now);
+        let held = apply(&app, &now);
         if now.wheel && !held[0] {
             warning(&app, "wheel.conflict");
         }
@@ -218,6 +296,8 @@ fn current() -> Keys {
 }
 
 fn listen(app: &AppHandle) {
+    // Kept for the thread's life: selection captures reuse its COM services.
+    let _apartment = wheel_selection::Apartment::init();
     // SAFETY: MSG is plain data. PeekMessage creates this thread's queue
     // before its id is published.
     let mut msg: MSG = unsafe { std::mem::zeroed() };
@@ -331,6 +411,7 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
     if CURRENT.lock().map_err(|_| ERROR)?.is_some() {
         return Ok(());
     }
+    let started = Instant::now();
     let cursor = app.cursor_position().map_err(|_| ERROR)?;
     let (x, y) = (cursor.x.round() as i32, cursor.y.round() as i32);
     let over_shell = wheel_selection::over_shell(x, y);
@@ -358,6 +439,7 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
     if paths.is_empty() || paths.iter().any(|p| p.to_str().is_none()) {
         return Err(ERROR.into());
     }
+    debug(&format!("wheel: source after {:?}", started.elapsed()));
     let monitor = app
         .monitor_from_point(cursor.x, cursor.y)
         .ok()
@@ -375,7 +457,18 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
         place(cursor.x, area.position.x, area.size.width, w),
         place(cursor.y, area.position.y, area.size.height, h),
     );
-    let label = format!("wheel-{}", uuid::Uuid::new_v4());
+    // The waiting window if there is one, otherwise a new one that loads now.
+    let spare = locked(&SPARE)
+        .take()
+        .and_then(|label| tauri::Manager::get_webview_window(app, &label).map(|w| (label, w)));
+    let (label, window) = match spare {
+        Some(ready) => ready,
+        None => {
+            let label = format!("wheel-{}", uuid::Uuid::new_v4());
+            let window = build(app, &label).map_err(|_| ERROR)?;
+            (label, window)
+        }
+    };
     *CURRENT.lock().map_err(|_| ERROR)? = Some(Session {
         label: label.clone(),
         anchor: [
@@ -385,36 +478,20 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
         paths,
         snapshot,
     });
-    let result = (|| -> tauri::Result<()> {
-        let window = tauri::WebviewWindowBuilder::new(
-            app,
-            &label,
-            tauri::WebviewUrl::App("index.html#/wheel".into()),
-        )
-        .title("ZeroConverter")
-        .visible(false)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .resizable(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .build()?;
-        if let Err(e) = window
-            .set_position(position)
-            .and_then(|_| window.set_size(PhysicalSize::new(w, h)))
-            .and_then(|_| window.show())
-            .and_then(|_| window.set_focus())
-        {
-            let _ = window.destroy();
-            return Err(e);
-        }
-        Ok(())
-    })();
+    let result = window
+        .set_position(position)
+        .and_then(|_| window.set_size(PhysicalSize::new(w, h)))
+        .and_then(|_| tauri::Emitter::emit_to(&window, label.as_str(), "wheel://open", ()))
+        .and_then(|_| window.show())
+        .and_then(|_| window.set_focus());
+    if result.is_err() {
+        let _ = window.destroy();
+    }
     if result.is_err() {
         discard(&label);
         return Err(ERROR.into());
     }
+    debug(&format!("wheel: shown after {:?}", started.elapsed()));
     Ok(())
 }
 

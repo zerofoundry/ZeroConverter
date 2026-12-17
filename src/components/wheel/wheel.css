@@ -52,11 +52,11 @@
   box-shadow: 0 15px 32px -10px #08121f57, 0 2px 8px #08121f2b, 0 0 0 1px var(--edge);
 }
 .cw-ghost { opacity: .28; filter: saturate(.55); z-index: 0; }
-.cw-dial:not(.cw-ghost) { animation: cw-appear 160ms cubic-bezier(.15,.82,.22,1); }
+.cw-dial:not(.cw-ghost) { animation: cw-appear 110ms cubic-bezier(.15,.82,.22,1); }
 @keyframes cw-appear { from { opacity: .15; } to { opacity: 1; } }
-.cw-dial:not(.cw-ghost,.cw-edge)::before { animation: cw-bloom 170ms cubic-bezier(.2,.85,.28,1); }
+.cw-dial:not(.cw-ghost,.cw-edge)::before { animation: cw-bloom 120ms cubic-bezier(.2,.85,.28,1); }
 @keyframes cw-bloom { from { scale: .84; opacity: .05; } to { scale: 1; opacity: 1; } }
-.cw-dial:not(.cw-ghost,.cw-edge) .cw-label { animation: cw-in 165ms cubic-bezier(.18,.88,.26,1); }
+.cw-dial:not(.cw-ghost,.cw-edge) .cw-label { animation: cw-in 115ms cubic-bezier(.18,.88,.26,1); }
 .zc-wheel.cw-closing { pointer-events:none; animation: cw-dismiss 105ms ease-in forwards; }
 .zc-wheel.cw-closing .cw-dial { transition: transform 105ms ease-in; transform:translate(-50%,-50%) scale(.92); }
 @keyframes cw-dismiss { to { opacity: 0; } }

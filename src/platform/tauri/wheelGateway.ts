@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { transportInvoke } from "./ipc";
 
 export interface WheelShortcuts {
@@ -17,4 +18,6 @@ export const wheelGateway = {
   configure: (shortcuts: WheelShortcuts) => transportInvoke<WheelStatus>("wheel_configure", { shortcuts }),
   /** Releases both keys while new ones are being recorded. */
   suspend: (suspended: boolean) => transportInvoke<void>("wheel_suspend", { suspended }),
+  /** A key press handed this waiting window a selection. */
+  onOpen: (handler: () => void) => listen("wheel://open", handler),
 };

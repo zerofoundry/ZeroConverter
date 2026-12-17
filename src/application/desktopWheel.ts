@@ -6,6 +6,7 @@ import { confirmAction, pickOutputDirectory } from "../platform/tauri/dialogGate
 import { windowChrome } from "../platform/tauri/windowGateway";
 import { receiptGateway } from "../platform/tauri/receiptGateway";
 import { pdfGateway } from "../platform/tauri/pdfGateway";
+import { wheelGateway } from "../platform/tauri/wheelGateway";
 import { onlyPdfs, fileName } from "./usePdfTools";
 import type { PdfAction } from "./pdfTypes";
 import type { QuickTarget } from "./quickTargets.mjs";
@@ -28,11 +29,45 @@ export async function failWheel() {
   }
 }
 
+// A waiting wheel asks for these while hidden, so a key press does not.
+let appCaps: ReturnType<typeof converterClient.getAppCapabilities> | undefined;
+let pdfCaps: ReturnType<typeof pdfGateway.capabilities> | undefined;
+const cached = <T,>(get: () => Promise<T>, keep: (p: Promise<T> | undefined) => void) => {
+  const p = get();
+  p.catch(() => keep(undefined));
+  keep(p);
+  return p;
+};
+const appCapabilities = () => appCaps ?? cached(converterClient.getAppCapabilities, p => { appCaps = p; });
+const pdfCapabilities = () => pdfCaps ?? cached(pdfGateway.capabilities, p => { pdfCaps = p; });
+
+/** Resolves when this window has a selection to show: now, or at the key press. */
+export function whenOpened(): Promise<void> {
+  void appCapabilities();
+  void pdfCapabilities();
+  return new Promise(resolve => {
+    let done = false;
+    let stop: (() => void) | undefined;
+    const go = () => {
+      if (done) return;
+      done = true;
+      stop?.();
+      resolve();
+    };
+    // Listen first, then ask, so an open between the two is never missed.
+    void wheelGateway.onOpen(go).then(unlisten => {
+      stop = unlisten;
+      if (done) unlisten();
+      converterClient.wheelSource().then(go, () => {});
+    });
+  });
+}
+
 export async function loadWheel() {
   const [paths, clipboard, [x,y]] = await converterClient.wheelSource();
   const prefs = loadPreferences();
   if (!clipboard && onlyPdfs(paths)) {
-    const pdf = await pdfGateway.capabilities();
+    const pdf = await pdfCapabilities();
     const items: QuickTarget[] = [];
     const actions = new Map<string, WheelDocument>();
     const add = (action: PdfAction, label: string, format?: string) => {
@@ -54,9 +89,9 @@ export async function loadWheel() {
       i18n.t("common.fileCount",{count:paths.length}), subtitle:"PDF", stacked: paths.length > 1,
       document: (id:string) => actions.get(id), run: async () => { throw new Error("Unknown document action"); } };
   }
-  const [files, caps] = await Promise.all([converterClient.getFilesMetadata(paths), converterClient.getAppCapabilities()]);
+  const [files, caps] = await Promise.all([converterClient.getFilesMetadata(paths), appCapabilities()]);
   if (paths.length !== files.length || files.some((file,i) => file.path !== paths[i])) throw new Error("Selection changed");
-  const combine = !clipboard && paths.length > 1 ? await pdfGateway.capabilities() : null;
+  const combine = !clipboard && paths.length > 1 ? await pdfCapabilities() : null;
   const descriptions = {
     combine: combine?.actions.includes("images") && paths.length <= combine.max_files ? i18n.t("pdfTools.images") : "",
     jpg: i18n.t("wheel.jpg"), webp: i18n.t("wheel.webp"), avif: i18n.t("wheel.avif"),

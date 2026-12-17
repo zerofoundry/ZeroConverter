@@ -166,7 +166,7 @@ pub fn run() {
             // been taken. Either way, the next request can now open.
             if let tauri::WindowEvent::Destroyed = event {
                 #[cfg(windows)]
-                crate::wheel::discard(window.label());
+                crate::wheel::closed(window.app_handle(), window.label());
                 if let Some(id) = window.label().strip_prefix("quick-") {
                     crate::rename_convert::state(window.app_handle())
                         .quick_closed(window.app_handle(), id);
