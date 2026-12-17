@@ -1,7 +1,7 @@
 //! The conversion wheel's two global shortcuts and its window. No mouse hook
 //! and no clipboard monitoring. Keys pressed away from Explorer and the
 //! desktop are handed on to the program in front.
-use crate::{receipt, settings, wheel_clipboard, wheel_selection};
+use crate::{receipt, rename_convert::debug, settings, wheel_clipboard, wheel_selection};
 use std::{
     path::PathBuf,
     sync::{
@@ -247,6 +247,7 @@ fn listen(app: &AppHandle) {
                 // A key that was just handed on must not come back here.
                 let echo = passed_on.is_some_and(|at| at.elapsed() < Duration::from_millis(150));
                 let index = usize::from(msg.wParam == 2);
+                debug(&format!("wheel: key {index} age={age} echo={echo}"));
                 if age > 250 || echo {
                     continue;
                 }
@@ -279,6 +280,7 @@ fn pass_on(index: usize, s: Shortcut) {
     ]
     .into_iter()
     .all(|(flag, key)| (s.modifiers & flag != 0) == held(key));
+    debug(&format!("wheel: key {index} handed on={still_down}"));
     // Without its modifiers the key alone would type a letter.
     if !still_down {
         return;
@@ -333,7 +335,8 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
     let (x, y) = (cursor.x.round() as i32, cursor.y.round() as i32);
     let over_shell = wheel_selection::over_shell(x, y);
     let snapshot = if clipboard {
-        Some(wheel_clipboard::capture().map_err(|_| {
+        Some(wheel_clipboard::capture().map_err(|reason| {
+            debug(&format!("wheel: no clipboard image: {reason}"));
             if over_shell {
                 Refused::Because("wheel.noImage")
             } else {
@@ -347,7 +350,10 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
     };
     let paths = match &snapshot {
         Some(s) => vec![s.path().to_owned()],
-        None => wheel_selection::capture(x, y).map_err(|_| "wheel.noSelection")?,
+        None => wheel_selection::capture(x, y).map_err(|reason| {
+            debug(&format!("wheel: no file at {x},{y}: {reason}"));
+            "wheel.noSelection"
+        })?,
     };
     if paths.is_empty() || paths.iter().any(|p| p.to_str().is_none()) {
         return Err(ERROR.into());
