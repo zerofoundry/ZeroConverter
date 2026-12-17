@@ -1,4 +1,46 @@
 {
+  "studio": {
+    "converter": "Dönüştürücü",
+    "formats": "Tüm formatlar",
+    "fit": "Sığdır",
+    "crop": "Kırp",
+    "iconPreview": "Simge önizlemesi",
+    "prev": "Önceki görsel",
+    "next": "Sonraki görsel",
+    "zoomIn": "Yakınlaştır",
+    "zoomOut": "Uzaklaştır",
+    "mark": "{{name}} dosyasını işaretle",
+    "default": "Varsayılan",
+    "selectAll": "Görünen dosyaları seç",
+    "assign": "Format ata",
+    "markHint": "Farklı format atamak için dosyaları işaretle",
+    "custom": "Özel hedef · {{total}}"
+  },
+  "wheel": {
+    "standard": "Varsayılan",
+    "high": "Yüksek",
+    "balanced": "Dengeli",
+    "small": "Küçük",
+    "jpg": "Fotoğraf · saydamlık yok",
+    "webp": "Web görseli",
+    "avif": "Sıkıştırılmış fotoğraf",
+    "pdf": "Her görsel ayrı PDF",
+    "png": "Kayıpsız görsel",
+    "dds": "Oyun dokusu",
+    "delay": "Alt menü bekleme süresi",
+    "manual": "Basılı tut veya sağ tıkla",
+    "animation": "Çark animasyonları",
+    "hints": "★ Kaynağa göre format öner",
+    "layout": "Sabit yönler · Kullanılan bir formatı seçersen iki dilim yer değiştirir.",
+    "restore": "Varsayılanlara dön",
+    "saveError": "Tercihler kaydedilemedi.",
+    "hover": "Seçenekler için bekle",
+    "back": "Geri",
+    "more": "Diğer",
+    "hold": "Seçenekler için basılı tut",
+    "exact": "Kayıpsız",
+    "clipboard": "Pano"
+  },
   "common": {
     "cancel": "İptal",
     "download": "İndir",
@@ -50,6 +92,9 @@
     "convertCount_other": "{{count}} dosyayı dönüştür"
   },
   "option": {
+    "ico_crop": {
+      "label": "Kırp"
+    },
     "unset": "Özgün",
     "quality": {
       "label": "Kalite"
@@ -365,6 +410,13 @@
     "failedBody": "Neyin ters gittiğini görmek ve yeniden denemek için ZeroConverter'ı açın."
   },
   "native": {
+    "wheel": {
+      "title": "Dönüşüm çarkı",
+      "conflict": "Kısayol kullanılamıyor. Başka bir tuş seçin.",
+      "noImage": "Bir görsel kopyalayıp tekrar deneyin.",
+      "noSelection": "Gezgin’de veya masaüstünde imleci yerel bir dosyanın üzerine getir.",
+      "unavailable": "Bu seçim için dönüşüm yapılamıyor."
+    },
     "tray": {
       "open": "ZeroConverter'ı aç",
       "rename": "Yeniden adlandırınca dönüştür",
@@ -530,5 +582,29 @@
     "clear": "Temizle",
     "emptyTitle": "Henüz etkinlik yok",
     "emptyBody": "Arka plan dönüştürmeleri, izlenen klasör olayları ve hatalar kesilmeden burada eksiksiz görünür."
+  },
+  "pdfTools": {
+    "title": "PDF araçları",
+    "images": "Görsellerden PDF",
+    "render": "PDF’den görsel",
+    "merge": "PDF’leri birleştir",
+    "extract": "Sayfaları ayır",
+    "text": "Metni çıkar",
+    "compact": "Boyutu küçült",
+    "unavailable": "PDF okuyucu kullanılamıyor. Görsellerden PDF oluşturabilirsin.",
+    "sort": "Ada göre sırala",
+    "count": "{{total}} sayfa",
+    "up": "{{name}} dosyasını yukarı taşı",
+    "down": "{{name}} dosyasını aşağı taşı",
+    "pages": "Sayfalar",
+    "all": "Tüm sayfalar",
+    "one": "Tek bir PDF seçin.",
+    "beside": "İlk dosyanın klasörüne",
+    "imagesHint": "En fazla 200 görsel ekleyip sıralarını değiştirebilirsiniz. Her görsel ayrı bir sayfaya yerleştirilir.",
+    "renderHint": "Seçilen her sayfa yeni bir klasöre ayrı bir görsel olarak kaydedilir.",
+    "mergeHint": "En az iki PDF seçin. Yer imleri, bağlantılar, formlar ve imzalar kaybolabilir.",
+    "extractHint": "Seçtiğiniz sayfaları (ör. 1,3-5) tek bir PDF olarak kaydedin. Yer imleri, bağlantılar, formlar ve imzalar kaybolabilir.",
+    "textHint": "Yalnızca metin katmanı çıkarılır. OCR uygulanmaz.",
+    "compactHint": "Sayfalar görsele dönüştürülmez. Kopya yalnızca daha küçükse kaydedilir. İmzalar geçersiz olabilir."
   }
 }

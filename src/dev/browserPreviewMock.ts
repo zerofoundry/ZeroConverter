@@ -154,6 +154,11 @@ export function installBrowserPreviewMock() {
         return { engine: "zero-core", version: "0.1.1" };
       case "get_app_capabilities":
         return capabilities;
+      case "pdf_capabilities":
+        return { actions: ["images", "render", "merge", "extract", "text", "compact"],
+          image_extensions: ["jpg", "png"], render_formats: ["png", "jpg", "webp"], max_files: 200, confirm_bytes: 104857600 };
+      case "pdf_inspect":
+        return { bytes: 4096, page_count: null };
       case "get_queue_status":
         return idleSummary;
       case "list_jobs":

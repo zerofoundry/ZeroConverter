@@ -94,7 +94,7 @@ pub static ICO: ImageFormatModule = ImageFormatModule {
         let rgba = DynamicImage::ImageRgba8(float_to_int(img, false).to_rgba8());
         write(&rgba, ImageFormat::Ico)
     }),
-    options: &[],
+    options: &[&options::ICO_CROP],
 };
 
 /// GIF is read only, and only a single frame (validation refuses animation).

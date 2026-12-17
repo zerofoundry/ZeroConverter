@@ -31,6 +31,23 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         None::<&str>,
     )?;
     let sep1 = PredefinedMenuItem::separator(app)?;
+    #[cfg(windows)]
+    let wheel = {
+        let [files, clipboard] = crate::wheel::shortcuts();
+        CheckMenuItem::with_id(
+            app,
+            "wheel",
+            format!(
+                "{} (Ctrl+Shift+{} / {})",
+                crate::i18n::tr("wheel.title", &[]),
+                files,
+                clipboard
+            ),
+            true,
+            crate::wheel::enabled(),
+            None::<&str>,
+        )?
+    };
     let rename = CheckMenuItem::with_id(
         app,
         "rename",
@@ -70,6 +87,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 &open,
                 &sep1,
                 &rename,
+                #[cfg(windows)]
+                &wheel,
                 &auto_convert,
                 &auto_item,
                 &sep2,
@@ -77,7 +96,19 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             ],
         )
     } else {
-        Menu::with_items(app, &[&open, &sep1, &rename, &auto_item, &sep2, &quit])
+        Menu::with_items(
+            app,
+            &[
+                &open,
+                &sep1,
+                &rename,
+                #[cfg(windows)]
+                &wheel,
+                &auto_item,
+                &sep2,
+                &quit,
+            ],
+        )
     }
 }
 
@@ -89,6 +120,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main(app),
+            #[cfg(windows)]
+            "wheel" => crate::wheel::toggle(app),
             "rename" => {
                 let rc = crate::rename_convert::state(app);
                 let next = !rc.enabled.load(Ordering::Relaxed);

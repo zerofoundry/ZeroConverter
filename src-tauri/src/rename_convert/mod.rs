@@ -937,6 +937,11 @@ impl RenameConvert {
                 apply::run_outcome(&job, &this.registry, &options, &stop)
             });
             if let Err(ref failure) = result {
+                debug_args(format_args!(
+                    "job failed code={} restored={}",
+                    failure.error.code(),
+                    failure.restored
+                ));
                 if failure.restored && !menu && !this.quitting.load(Ordering::Relaxed) {
                     shell_notice::file_restored(&job.current, &job.original);
                 }
@@ -1069,6 +1074,7 @@ impl RenameConvert {
             let mut burst = self.burst.lock().unwrap_or_else(|e| e.into_inner());
             burst_step(&mut burst, std::time::Instant::now())
         };
+        debug_args(format_args!("job succeeded card={step:?}"));
         match step {
             BurstStep::Show => notify(app, Tone::Success, title, body),
             BurstStep::Count => {}
@@ -1089,6 +1095,7 @@ impl RenameConvert {
                             std::mem::take(&mut burst.more)
                         };
                         if count > 0 {
+                            debug_args(format_args!("summary count={count}"));
                             notify(
                                 &handle,
                                 Tone::Success,
@@ -1926,6 +1933,7 @@ fn decision_notice(
 }
 
 fn notify(app: &AppHandle, tone: Tone, title: &str, body: &str) {
+    debug_args(format_args!("receipt requested tone={tone:?}"));
     crate::receipt::show(
         app,
         crate::receipt::Receipt {
@@ -1988,15 +1996,23 @@ fn build_quick_window(
         .build()
 }
 
-fn format_debug_line(elapsed: std::time::Duration, msg: &str) -> String {
+fn format_debug_line(elapsed: std::time::Duration, msg: impl std::fmt::Display) -> String {
     format!("[{:>8.3}s] [rename-convert] {msg}", elapsed.as_secs_f64())
 }
 
 /// Diagnostics, only when ZC_DEBUG_RENAME is set.
 pub fn debug(msg: &str) {
+    debug_args(format_args!("{msg}"));
+}
+
+// Correlate interleaved worker stages without assigning IDs to files.
+fn debug_args(msg: std::fmt::Arguments<'_>) {
     if std::env::var_os("ZC_DEBUG_RENAME").is_some() {
+        use std::io::Write;
         let start = DEBUG_START.get_or_init(std::time::Instant::now);
-        eprintln!("{}", format_debug_line(start.elapsed(), msg));
+        let worker = std::thread::current().id();
+        let line = format_debug_line(start.elapsed(), format_args!("[{worker:?}] {msg}"));
+        let _ = writeln!(std::io::stderr(), "{line}");
     }
 }
 
@@ -2077,6 +2093,46 @@ mod tests {
         assert!(!may_convert(true, &event(true)));
         assert!(may_convert(true, &event(false)));
         assert!(!may_convert(false, &event(false)));
+    }
+
+    #[test]
+    fn keeping_a_png_suppresses_only_its_own_move_once() {
+        let at = Instant::now();
+        let png = Path::new("a.png");
+        let webp = Path::new("a.webp");
+        let known = |id: &str| matches!(id, "png" | "webp" | "dds");
+        let mut moves = self_renames::SelfRenames::default();
+        moves.record(webp, png, at);
+
+        // A collision name can also be a deliberate conversion. The watcher
+        // supplies the same paths and content either way, with no undo flag.
+        let numbered = Path::new("a (2).png");
+        assert!(!moves.take(webp, numbered, at));
+        assert!(moves.take(webp, png, at));
+        for (old, new, content, expected) in [
+            (webp, numbered, "webp", "png"),
+            (webp, png, "webp", "png"),
+            (png, Path::new("a.dds"), "png", "dds"),
+        ] {
+            assert!(!moves.take(old, new, at));
+            assert!(rule::may_need_sniff(old, new, known));
+            let decision =
+                rule::decide(old, new, rule::Content::Known(content), known, |_, _| true);
+            assert!(matches!(decision, Decision::Convert { target, .. } if target == expected));
+        }
+    }
+
+    #[test]
+    fn two_successes_at_the_burst_boundary_get_separate_cards() {
+        let at = Instant::now();
+        for (ms, expected) in [(1999, BurstStep::StartSummary), (2000, BurstStep::Show)] {
+            let mut burst = Burst::default();
+            assert_eq!(burst_step(&mut burst, at), BurstStep::Show);
+            assert_eq!(
+                burst_step(&mut burst, at + Duration::from_millis(ms)),
+                expected
+            );
+        }
     }
 
     #[test]

@@ -16,11 +16,14 @@ import { useRenameConvert } from "../../application/renameConvert";
 import { NOTIFICATION_SOUNDS, useNotificationPrefs } from "../../application/notifications";
 import { useAppUpdate } from "../../application/appUpdate";
 import { AutoConvertSection } from "./AutoConvertSection";
+import { WheelSettings } from "./WheelSettings";
+import { CircleDot } from "lucide-react";
 
-type SectionId = "general" | "autoConvert" | "video" | "appearance" | "notifications" | "about";
+type SectionId = "general" | "wheel" | "autoConvert" | "video" | "appearance" | "notifications" | "about";
 
 const SECTIONS: Array<{ id: SectionId; labelKey: string; icon: typeof Bell }> = [
   { id: "general", labelKey: "settings.general", icon: Settings2 },
+  { id: "wheel", labelKey: "native.wheel.title", icon: CircleDot },
   { id: "autoConvert", labelKey: "settings.autoConvertSection", icon: FolderSync },
   { id: "video", labelKey: "settings.videoSection", icon: Film },
   { id: "appearance", labelKey: "settings.appearance", icon: Palette },
@@ -119,6 +122,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, v
             className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-8 pb-8 pt-1.5"
           >
             {section === "general" && <GeneralSection />}
+            {section === "wheel" && <WheelSettings />}
             {section === "autoConvert" && (
               <AutoConvertSection
                 open={open}

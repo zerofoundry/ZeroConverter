@@ -62,6 +62,10 @@ rubato = "0.16"
 ureq = { version = "3", default-features = false, features = ["native-tls"], optional = true }
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
 
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+# ISC. Load only the pinned PDFium runtime when document tools are requested.
+libloading = "=0.7.4"
+
 [dev-dependencies]
 avif-serialize = "=0.8.8"
 tempfile = "3"

@@ -39,9 +39,9 @@ const QueueRowInner: React.FC<QueueRowProps> = ({
   const isImage = imageFamily?.descriptors.some(d =>
     d.can_read && [d.canonical_extension, ...d.aliases].some(ext => ext.toLowerCase() === inputExtension)
   ) ?? false;
-  const readableOutput = imageFamily?.descriptors.some(d =>
+  const readableOutput = !job.output_is_folder && imageFamily?.descriptors.some(d =>
     d.id === job.request.output_format && d.can_read && d.can_write
-  ) ?? false;
+  );
 
   const thumbnailPath = React.useMemo(() => {
     if (job.status === "Completed" && job.result?.output_path && readableOutput && !getCachedThumbnail(job.request.input_path)) {
@@ -81,8 +81,8 @@ const QueueRowInner: React.FC<QueueRowProps> = ({
     <div
       onClick={() => onSelect(job.id)}
       onDoubleClick={() => { if (isCompleted && job.result?.output_path) reveal(); }}
-      className={`group relative flex h-12 cursor-pointer items-center gap-3 border-b border-s-2 border-b-separator px-6 transition-colors duration-150 ${
-        isSelected ? "border-s-selected-border bg-selected" : "border-s-transparent hover:bg-hover"
+      className={`group relative flex h-12 cursor-pointer items-center gap-3 border-b border-b-separator px-6 transition-colors duration-150 ${
+        isSelected ? "bg-selected" : "hover:bg-hover"
       }`}
     >
       <div className="relative grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-control bg-subtle">
@@ -166,6 +166,7 @@ const QueueRowInner: React.FC<QueueRowProps> = ({
 export const QueueRow = React.memo(QueueRowInner, (prev, next) => {
   return (
     prev.job.id === next.job.id &&
+    prev.job.output_is_folder === next.job.output_is_folder &&
     prev.job.status === next.job.status &&
     prev.job.progress.percent === next.job.progress.percent &&
     prev.job.progress.message === next.job.progress.message &&

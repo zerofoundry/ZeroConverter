@@ -5,9 +5,9 @@ export interface FileFilter {
   extensions: string[];
 }
 
-export async function pickInputFiles(filters: FileFilter[]): Promise<string[]> {
+export async function pickInputFiles(filters: FileFilter[], multiple = true): Promise<string[]> {
   const selected = await open({
-    multiple: true,
+    multiple,
     filters,
   });
 

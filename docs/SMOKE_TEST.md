@@ -6,6 +6,33 @@ A short check by hand on Windows, for changes the automated tests cannot reach: 
 
 Each step says what you should see. If something else happens, stop and note the step, what you did and what you saw.
 
+## Mixed output formats and image preview
+
+1. Drop ten disposable PNGs. Set WebP as the default, assign ICO to one row and JPG to three marked rows. Changing the default must preserve four overrides. Reset an override to rejoin the default. Search and mark all visible rows, then verify hidden files kept their targets.
+2. Switch to the PDF workspace and back. Check that the pending targets are intact. Change icon framing and size. Submit once. Check the codecs, icon bounds and original dimensions of the other nine images. Verify that originals are intact with recycling disabled.
+3. Click the image in Details. Navigate rapidly with the arrow keys. Zoom with the wheel, drag, double-click to fit and press Escape. Confirm focus returns to the preview. Try a missing image and a folder output. Neither may display a stale image from another row.
+
+## PDF tools and shell targets
+
+Use disposable files and check source hashes afterwards. Keep the main window hidden for the shell checks.
+
+1. Enable the wheel in the tray. On the desktop and in Explorer, point at an unselected file and press Ctrl+Shift+Q. Check the wheel's filename and destination. Repeat with a different file selected, a selected group member, an unselected third file, and empty list space with focus. Ambiguous hidden-extension names, shortcuts, folders and other apps must never convert a stale selection.
+2. From several images choose PDF directly for separate files. Pause on PDF and choose **1 PDF** for one document. Sort 10.png and 2.png by name, move one manually, and check page order and transparency. Repeat in the main PDF dialog. Try cancellation, duplicate output names and a large selection with consent declined.
+3. With the verified reader, drop a PDF onto the app or invoke the wheel over it. Export pages 1,3-5 to a new folder. Verify the four original numbers and open the result. Try all three formats. Correct a malformed range without reopening the wheel.
+4. Merge two documents, extract a range as one PDF, export searchable text, try an image-only scan and compact a document. Check that a non-smaller rewrite leaves no output. Reject incomplete and password-protected files. Without the reader, confirm that creating a PDF from images still works.
+
+## Conversion wheel preview (Windows)
+
+Use disposable local test files. Record the OS build, monitor scales and actual output paths.
+
+1. Enable **Conversion wheel** in the tray. Verify a conflicting key leaves both keys unregistered. Disable it again and check that neither shortcut fires. Re-enable for the remaining checks.
+2. Open two Explorer tabs, each with a different image named `same.png`. Select one in each, activate the first tab and press Ctrl+Shift+Q. Convert to WebP. Repeat on the other tab. Compare the pixels and destination with that tab's source. Try switching tabs during capture, an empty selection and an unrelated window. A rejected capture must produce no job and must not read the clipboard.
+3. Repeat with a desktop selection, multiple images and a mixed unsupported selection. Move across WebP without stopping and check that no submenu opens. Pause over it without pressing, watch the progress line and verify the new center stays at the pointer. Move back toward the previous center and wait. The same menu should not immediately reopen. Hold on WebP and drag back, then release. Expect no job. Repeat and continue to JPG before releasing. Expect exactly one job per selected input. Try keyboard navigation, Escape, focus loss, reduced motion, a second monitor, a screen corner and normal Ctrl-drag copy.
+4. Copy a synthetic transparent image and press Ctrl+Shift+J. Try PNG, JPG and WebP. Change the clipboard after capture and verify the first image is used. Cancel the directory picker, test an occupied destination and inspect temporary input cleanup after success, failure and cancellation. Test text, empty and locked clipboard cases. Check that the app never writes the clipboard.
+5. Check the main queue, result opening, and no replacement or recycling even with both main-window options on. Confirm that quitting and relaunching returns the tray switch to off.
+
+For Explorer issues, enable `ZC_DEBUG_RENAME=1` in a test session. Record the actual rename events and the decisions around Ctrl+Z with Keep original enabled, followed by an intentional conversion. For PNG to DDS measure Explorer responsiveness separately from encoding and the final swap wait. Use only synthetic paths in any shared logs.
+
 ## Queue
 
 1. Drop a PNG into the window, choose WebP, convert. The WebP appears next to the PNG, which stays.

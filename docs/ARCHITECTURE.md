@@ -2,6 +2,44 @@
 
 A short map of the source tree as it is now. If this file and the code disagree, the code wins; please fix this file.
 
+## Workspaces and file targets
+
+The workspace switcher lives under the center pane. Both workspaces keep their own inputs and search. The converter owns the shared queue. An explicit PDF submission returns to the queue. The file wheel uses a separate dialog bound to the captured selection.
+
+The details adapter maps queue or document data to the ordered modules in `panelModel.ts`. Each module has a type, an instance key and a slot. `DetailsPanel` owns the panel chrome and routes intents back to the adapter. `PreviewPanel` supplies cached images to both workspaces. Opening an image snapshots the gallery, displays the cached preview first and requests up to 2048 px through the bounded thumbnail pipeline. Zoom is relative to the fitted preview. It is not a pixel-accurate original viewer.
+
+Pending files inherit the batch or family default unless an explicit target is set on their ID. `batchTargets.mjs` resolves row routes, checks the intersection for marked files and supplies the same targets to validation, options and submission. Clicking a filename selects the inspector independently of the checkboxes. Filtering limits which rows can be marked together. Convert still submits the entire ready batch. Only the default and shared options are persisted. Each target can have distinct format options, while family options such as photo resize remain shared.
+
+Desktop icon requests use a bounded fit box, defaulting to 256 px. The wheel keeps the original proportions. Optional `ico_crop` crops the center square before sizing. The icon limit is isolated from other image targets. CLI requests without sizing retain their explicit validation behavior.
+
+## PDF tools
+
+The main PDF dialog, PDF drops and Explorer shortcuts use the same explicit document actions. `pdf_capabilities` reports which tools are available. `pdf_inspect` checks inputs and can count pages before submission. `pdf_submit` checks the window, request, page ranges and aggregate consent. The queue rechecks sources and reserves a unique destination. No document action recycles inputs or overwrites files. Rename, watch folders and CLI v0 retain their earlier routes.
+
+- Images to PDF works without a reader. The input order is the page order. The writer takes at most 200 static images and allows up to 512 MiB of encoded output. Each page uses its own dimensions.
+- Reading uses an optional, SHA-256 pinned PDFium DLL for Windows x64. Debug builds accept an absolute `ZC_PDFIUM_PATH`. Other builds only look beside the executable. The reader does not download anything. The DLL and its notices still require separate packaging review. Tests with the runtime also use `ZC_PDF_FIXTURES` for the synthetic documents.
+- Rendering publishes a single folder of numbered PNG, JPG or WebP files. Each source page keeps its number. Text export reads the text layer without OCR. Merge and page extraction import pages into a new PDF. Links, forms, bookmarks, attachments and signatures may be lost. Compaction rewrites a single document and only publishes a smaller result. Rewriting may invalidate signatures.
+
+## Windows wheel preview
+
+The wheel belongs to Windows Explorer and the desktop. The main ZeroConverter window can stay hidden. The **Conversion wheel** check item in the tray enables two shortcuts for this session. Both start off. Ctrl+Shift+Q targets the file under the pointer and Ctrl+Shift+J explicitly captures a clipboard image. Set `ZC_WHEEL_KEY` or `ZC_CLIPBOARD_KEY` to an ASCII letter before launch to change the final key. A conflict rolls back both registrations. No mouse hook or clipboard listener runs.
+
+- `wheel.rs` captures on a dedicated message-loop thread before showing a transparent window at the pointer. `wheel_selection.rs` checks the visible window, focus, tab, view and target twice. UI Automation locates the item at the captured screen point. Its label must uniquely match an item in the same Shell view. The Shell supplies the path. Hidden extensions can cause ambiguous labels. The lookup is limited to 4,096 items. Only local fixed-drive files are eligible.
+- Pointing at a selected item preserves the whole selection. Pointing at another file targets that file alone. Empty list space uses the focused selection. An obscured item, a different application, a folder or an ambiguous match cannot trigger a conversion.
+- `wheel_clipboard.rs` copies the first available PNG, DIBV5 or DIB into owned memory and releases the clipboard before decoding. The private PNG belongs to the session until submission, then to the queued task until its input guard is released. Closing before submission discards the session. Abrupt process termination can leave temporary data.
+- `WheelWindow` consumes the selection through the normal gateway. `quickTargets.mjs` intersects the registry's image routes and derives quality choices from the option descriptors. A quick PDF click produces one file per image. Its submenu also offers a single ordered PDF. The PDF tools accept only a permutation of the captured files. The wheel can open document options directly over Explorer without switching to the main window. A child menu opens at the pointer and reserves the incoming direction for return. Returning or dismissing submits nothing.
+- `wheel_commands.rs` binds the session to a unique window label, consumes it once and checks the ordered paths. Wheel requests preserve sources and existing outputs. Clipboard output requires an explicit directory. Desktop actions share JobManager with the main queue. CLI v0 is unchanged.
+
+The wheel settings page controls delay (200 ms by default), motion, source-based suggestions and five pinned directions. Swapping two pins is explicit. Clipboard and Explorer use the same directions. Unavailable targets stay disabled. Suggestions use the source extensions and mark an existing choice without moving it. More groups are radial, with at most six choices and a reserved return direction. The pointer sets the child origin, while its sector directions follow the nominal parent axis. A fresh center click or keyboard activation uses the parent's default. Releasing a previous press at the new center never submits a job.
+
+Moving over 5 CSS pixels from the rest origin starts a new wait. With hover disabled, holding uses 340 ms. A right-click opens immediately. The hover timer clears on exit, keyboard input, scrolling, focus loss and cancellation. After reversing, the same target stays disarmed until the pointer leaves it. Label movement never moves the hit boundary. Only a held gesture can finish up to 30 CSS pixels outside a circular dial.
+
+## Ordered folder output
+
+`JobManager::submit_folder` accepts a worker-local page producer. One document holds one queue slot and currently reserves the entire queue memory budget. The producer supplies page bytes and strictly increasing original numbers. Core chooses the names, stages beside the target, checks input and cancellation, then uses `zero_fs::commit` with `Clobber::Never` on Windows. An existing directory never receives partial results. Cancellation after publication does not undo success. The opener accepts a directory only for a completed folder job with its reserved path and approved parent.
+
+This is an internal integration point. No PDF reader, DLL or document family is included in the desktop app or CLI yet.
+
 ## Layers
 
 ```

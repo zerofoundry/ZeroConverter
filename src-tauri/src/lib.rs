@@ -20,6 +20,12 @@ pub mod settings;
 pub mod tray;
 pub mod updater;
 pub mod watch_folders;
+#[cfg(windows)]
+mod wheel;
+#[cfg(windows)]
+mod wheel_clipboard;
+#[cfg(windows)]
+mod wheel_selection;
 
 pub struct AppState {
     pub pipeline: Arc<ConversionPipeline>,
@@ -157,6 +163,8 @@ pub fn run() {
             // the file gets its old name back. After Convert the job has
             // been taken. Either way, the next request can now open.
             if let tauri::WindowEvent::Destroyed = event {
+                #[cfg(windows)]
+                crate::wheel::discard(window.label());
                 if let Some(id) = window.label().strip_prefix("quick-") {
                     crate::rename_convert::state(window.app_handle())
                         .quick_closed(window.app_handle(), id);
@@ -183,6 +191,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             api::bridge::get_app_status,
+            api::pdf_commands::pdf_capabilities,
+            api::pdf_commands::pdf_inspect,
+            api::pdf_commands::pdf_submit,
+            api::wheel_commands::wheel_source,
+            api::wheel_commands::wheel_submit,
             api::bridge::get_app_capabilities,
             api::bridge::attach_job_events,
             api::bridge::submit_conversion_batch,

@@ -1,0 +1,22 @@
+import type { AppCapabilitiesDto, FileMetadata, OptionValue } from "./converterTypes";
+export interface QuickTarget {
+  id: string;
+  label: string;
+  hint?: string;
+  defaultLabel?: string;
+  detail?: string;
+  suggested?: boolean;
+  children?: QuickTarget[];
+  openOnClick?: boolean;
+  disabled?: boolean;
+}
+export type WheelPreferences = { delay:number; slots:string[]; hints:boolean; animation:boolean };
+export const wheelKey:string;
+export const defaultWheel:WheelPreferences;
+export function loadPreferences(): WheelPreferences;
+export function assignSlot(slots:string[],index:number,target:string):string[];
+export function wheelFormats(caps: AppCapabilitiesDto | null):string[];
+export function quickTargets(caps: AppCapabilitiesDto, files: FileMetadata[], clipboard: boolean, more: string, lossless: string, prefs?:WheelPreferences, text?: Record<string,string>): {
+  items: QuickTarget[];
+  actions: Map<string, {target: string; options: Record<string, OptionValue>}>;
+};

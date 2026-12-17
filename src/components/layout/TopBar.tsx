@@ -29,6 +29,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   // Ctrl+F jumps to the search, Esc inside it clears it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         input.current?.focus();
@@ -78,7 +79,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </kbd>
         )}
       </div>
-      <div className="relative">
+      <div className="relative flex items-center">
         <WindowControls
           onOpenActivity={onOpenActivity}
           unreadActivityTone={unreadActivityTone}

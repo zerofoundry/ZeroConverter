@@ -71,7 +71,9 @@ export function getCachedThumbnail(path: string): string | undefined {
  */
 export function forgetThumbnails(paths: string[]): void {
   thumbnailCache.forget(paths);
-  for (const path of paths) inFlightThumbnails.delete(thumbnailKey(path, THUMB_SIZE));
+  for (const path of paths) {
+    for (const size of [THUMB_SIZE, 512, 2048]) inFlightThumbnails.delete(thumbnailKey(path, size));
+  }
 }
 
 /**
@@ -79,13 +81,13 @@ export function forgetThumbnails(paths: string[]): void {
  * Returns cached result if available, deduplicates in-flight requests,
  * and cleans up the in-flight entry on resolve/reject.
  */
-export async function requestThumbnail(path: string): Promise<string> {
+export async function requestThumbnail(path: string, size = THUMB_SIZE): Promise<string> {
   thumbnailDebugStats.requestThumbnailCalls++;
 
-  const key = thumbnailKey(path, THUMB_SIZE);
+  const key = thumbnailKey(path, size);
 
   // 1. Check completed cache
-  const cached = thumbnailCache.get(THUMB_SIZE, path);
+  const cached = thumbnailCache.get(size, path);
   if (cached) {
     thumbnailDebugStats.completedCacheHits++;
     return cached;
@@ -102,11 +104,11 @@ export async function requestThumbnail(path: string): Promise<string> {
   thumbnailDebugStats.gatewayCallsStarted++;
   // An answer for a file forgotten meanwhile (added again) is returned to its
   // caller but not remembered.
-  const ticket = thumbnailCache.ticket(THUMB_SIZE, path);
+  const ticket = thumbnailCache.ticket(size, path);
   const promise = thumbnailGateway
-    .getOrCreateThumbnailAsset(path, THUMB_SIZE)
+    .getOrCreateThumbnailAsset(path, size)
     .then((result) => {
-      thumbnailCache.set(THUMB_SIZE, path, result.asset_url, ticket);
+      thumbnailCache.set(size, path, result.asset_url, ticket);
       return result.asset_url;
     })
     .catch((err) => {
@@ -142,8 +144,8 @@ export async function requestThumbnail(path: string): Promise<string> {
  *
  * @returns A URL for this path, undefined while waiting or skipped, null on failure.
  */
-export function useThumbnail(src: string | undefined): string | null | undefined {
-  const [preview, setPreview] = useState<{ src: string; url: string | null }>();
+export function useThumbnail(src: string | undefined, size: 200 | 512 | 2048 = THUMB_SIZE): string | null | undefined {
+  const [preview, setPreview] = useState<{ src: string; size: number; url: string | null }>();
 
   useEffect(() => {
     if (!src) {
@@ -152,9 +154,9 @@ export function useThumbnail(src: string | undefined): string | null | undefined
     }
 
     // Synchronous cache hit — no delay needed
-    const cached = getCachedThumbnail(src);
+    const cached = thumbnailCache.get(size, src);
     if (cached) {
-      setPreview({ src, url: cached });
+      setPreview({ src, size, url: cached });
       return;
     }
     setPreview(undefined);
@@ -165,22 +167,22 @@ export function useThumbnail(src: string | undefined): string | null | undefined
     let stale = false;
     const timer = setTimeout(() => {
       if (stale) return;
-      requestThumbnail(src)
+      requestThumbnail(src, size)
         .then((thumbUrl) => {
-          if (!stale) setPreview({ src, url: thumbUrl });
+          if (!stale) setPreview({ src, size, url: thumbUrl });
         })
         .catch(() => {
-          if (!stale) setPreview({ src, url: null });
+          if (!stale) setPreview({ src, size, url: null });
         });
-    }, SETTLE_DELAY_MS);
+    }, size === 2048 ? 35 : size === 512 ? 70 : SETTLE_DELAY_MS);
 
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [src]);
+  }, [src, size]);
 
   // The first render for a new selection precedes its effect.
   if (!src) return undefined;
-  return preview?.src === src ? preview.url : getCachedThumbnail(src);
+  return preview?.src === src && preview.size === size ? preview.url : thumbnailCache.get(size, src);
 }

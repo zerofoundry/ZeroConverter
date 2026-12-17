@@ -873,6 +873,14 @@
           "can_write": true,
           "options": [
             {
+              "key": "ico_crop",
+              "type": "boolean",
+              "control": "toggle",
+              "default": false,
+              "scope": "format",
+              "quick": false
+            },
+            {
               "key": "resize_mode",
               "type": "string",
               "control": "choice",

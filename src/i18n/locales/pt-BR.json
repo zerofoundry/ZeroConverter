@@ -1,4 +1,46 @@
 {
+  "studio": {
+    "converter": "Conversor",
+    "formats": "Todos os formatos",
+    "fit": "Ajustar",
+    "crop": "Recortar",
+    "iconPreview": "Prévia do ícone",
+    "prev": "Imagem anterior",
+    "next": "Próxima imagem",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reduzir",
+    "mark": "Marcar {{name}}",
+    "default": "Padrão",
+    "selectAll": "Selecionar arquivos visíveis",
+    "assign": "Definir formato",
+    "markHint": "Marque arquivos para atribuir outro formato",
+    "custom": "Destinos próprios · {{total}}"
+  },
+  "wheel": {
+    "standard": "Padrão",
+    "high": "Alta",
+    "balanced": "Equilibrada",
+    "small": "Menor",
+    "jpg": "Foto · sem transparência",
+    "webp": "Imagem web",
+    "avif": "Foto compacta",
+    "pdf": "Um PDF por imagem",
+    "png": "Imagem sem perdas",
+    "dds": "Textura de jogo",
+    "delay": "Tempo do submenu",
+    "manual": "Segurar ou clicar com o direito",
+    "animation": "Animar a roda",
+    "hints": "★ Sugerir formato conforme a origem",
+    "layout": "Direções fixas · Selecionar um formato ocupado troca as posições.",
+    "restore": "Restaurar padrão",
+    "saveError": "Não foi possível salvar.",
+    "hover": "Aguarde para ver opções",
+    "back": "Voltar",
+    "more": "Mais",
+    "hold": "Segure para ver opções",
+    "exact": "Sem perdas",
+    "clipboard": "Área de transferência"
+  },
   "common": {
     "cancel": "Cancelar",
     "download": "Baixar",
@@ -52,6 +94,9 @@
     "convertCount_other": "Converter {{count}} arquivos"
   },
   "option": {
+    "ico_crop": {
+      "label": "Recortar"
+    },
     "unset": "Original",
     "quality": {
       "label": "Qualidade"
@@ -372,6 +417,13 @@
     "failedBody": "Abra o ZeroConverter para ver o que deu errado e tentar de novo."
   },
   "native": {
+    "wheel": {
+      "title": "Roda de conversão",
+      "conflict": "Atalho indisponível. Escolha outra tecla.",
+      "noImage": "Copie uma imagem e tente novamente.",
+      "noSelection": "Aponte para um arquivo local no Explorer ou na área de trabalho.",
+      "unavailable": "Não é possível converter esta seleção."
+    },
     "tray": {
       "open": "Abrir o ZeroConverter",
       "rename": "Converter ao renomear",
@@ -539,5 +591,29 @@
     "clear": "Limpar",
     "emptyTitle": "Nenhuma atividade ainda",
     "emptyBody": "Conversões em segundo plano, pastas monitoradas e erros aparecem aqui na íntegra."
+  },
+  "pdfTools": {
+    "title": "Ferramentas de PDF",
+    "images": "Imagens para PDF",
+    "render": "PDF para imagens",
+    "merge": "Unir PDFs",
+    "extract": "Extrair páginas",
+    "text": "Extrair texto",
+    "compact": "Reduzir tamanho",
+    "unavailable": "O leitor de PDF não está disponível. Você ainda pode criar PDFs a partir de imagens.",
+    "sort": "Ordenar por nome",
+    "count": "Páginas: {{total}}",
+    "up": "Mover {{name}} para cima",
+    "down": "Mover {{name}} para baixo",
+    "pages": "Páginas",
+    "all": "Todas as páginas",
+    "one": "Selecione apenas um PDF.",
+    "beside": "Na pasta do primeiro arquivo",
+    "imagesHint": "Adicione até 200 imagens e ajuste a ordem. Cada imagem ocupa uma página.",
+    "renderHint": "Cada página selecionada é salva como uma imagem separada em uma nova pasta.",
+    "mergeHint": "Selecione pelo menos dois PDFs. Marcadores, links, formulários e assinaturas podem ser perdidos.",
+    "extractHint": "Salve as páginas selecionadas (por exemplo, 1,3-5) em um único PDF. Marcadores, links, formulários e assinaturas podem ser perdidos.",
+    "textHint": "Extrai apenas a camada de texto, sem OCR.",
+    "compactHint": "A cópia só é salva se ficar menor, sem rasterizar as páginas. As assinaturas podem perder a validade."
   }
 }

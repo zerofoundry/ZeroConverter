@@ -34,7 +34,7 @@ where
 }
 
 /// Forwards handler progress to the job as "Executing" updates.
-fn progress_reporter(manager: Arc<JobManager>, job_id: String) -> Arc<ProgressFn> {
+pub(super) fn progress_reporter(manager: Arc<JobManager>, job_id: String) -> Arc<ProgressFn> {
     Arc::new(move |percent, message| {
         let _ = manager.update_progress(
             &job_id,

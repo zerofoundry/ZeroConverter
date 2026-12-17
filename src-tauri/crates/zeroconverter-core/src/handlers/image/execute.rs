@@ -17,180 +17,6 @@ use crate::conversion::traits::ExecContext;
 use crate::conversion::types::{ConversionRequest, ConversionResult};
 use std::path::Path;
 
-/// Alpha-composite an RGBA image over a solid white background, returning raw RGB bytes.
-/// This is an explicit helper to prevent transparent regions from becoming black in PDF.
-fn flatten_rgba_to_rgb_over_white(rgba: &image::RgbaImage) -> Vec<u8> {
-    let (w, h) = (rgba.width() as usize, rgba.height() as usize);
-    let mut rgb = Vec::with_capacity(w * h * 3);
-    for pixel in rgba.pixels() {
-        let [r, g, b, a] = pixel.0;
-        let alpha = a as f32 / 255.0;
-        let inv = 1.0 - alpha;
-        // Composite over white (255, 255, 255)
-        rgb.push((r as f32 * alpha + 255.0 * inv).round() as u8);
-        rgb.push((g as f32 * alpha + 255.0 * inv).round() as u8);
-        rgb.push((b as f32 * alpha + 255.0 * inv).round() as u8);
-    }
-    rgb
-}
-
-/// Room for EXIF, ICC and XMP on top of raw pixel size. A JPEG bigger than its
-/// own uncompressed pixels plus this is not embedded as is: it is decoded and
-/// re-encoded instead, so the read stays bounded by the pixel budget.
-const JPEG_EMBED_EXTRA_BYTES: u64 = 4 * 1024 * 1024;
-
-/// The JPEG's own bytes with its size and whether it is gray, when they can
-/// go into the PDF as they are (`/DCTDecode`): an 8-bit Huffman-coded gray
-/// or RGB frame, upright, not resized, within the pixel budget, and not much
-/// bigger than its pixels. Anything else (CMYK, 12-bit, rotated, or a header
-/// this check does not follow) is `None`, and the caller decodes the file
-/// and writes Flate: an odd header never refuses a file that converts.
-fn jpeg_to_embed(input_path: &Path, options: &ImageOptions) -> Option<(u32, u32, Vec<u8>, bool)> {
-    use super::formats::raster::read_jpeg_header;
-    use image::ImageDecoder;
-    use std::io::{Cursor, Read};
-
-    let file = std::fs::File::open(input_path).ok()?;
-    let header = read_jpeg_header(&mut std::io::BufReader::new(file)).ok()?;
-    let (w, h) = (header.width, header.height);
-    if !header.embeddable_in_pdf()
-        || compute_resize_target(w, h, options).is_some()
-        || crate::image_limits::check_pixel_budget(&crate::image_limits::dimensions_from_pair(w, h))
-            .is_err()
-    {
-        return None;
-    }
-    let grayscale = header.components == 1;
-    let cap = u64::from(w) * u64::from(h) * u64::from(header.components) + JPEG_EMBED_EXTRA_BYTES;
-    if std::fs::metadata(input_path).ok()?.len() > cap {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(input_path)
-        .and_then(|f| f.take(cap + 1).read_to_end(&mut bytes))
-        .ok()?;
-    // The bytes that go into the PDF must be the JPEG that was checked: same
-    // header, not grown since.
-    if bytes.len() as u64 > cap || read_jpeg_header(&mut Cursor::new(&bytes)).ok()? != header {
-        return None;
-    }
-    // The decoder must agree on size and colour. PDF readers ignore EXIF, so
-    // a rotated or mirrored photo is decoded (which applies the orientation)
-    // instead of embedded sideways.
-    let mut decoder = image::codecs::jpeg::JpegDecoder::new(Cursor::new(&bytes)).ok()?;
-    let color = if grayscale {
-        image::ColorType::L8
-    } else {
-        image::ColorType::Rgb8
-    };
-    let agrees = decoder.dimensions() == (w, h)
-        && decoder.color_type() == color
-        && super::formats::raster::orientation(&mut decoder)
-            == image::metadata::Orientation::NoTransforms;
-    if !agrees {
-        return None;
-    }
-    // A good header is not a good picture: the pixels must decode too (a
-    // JPEG without its quantization tables reads fine up to here). One that
-    // does not goes the decode path, which reports why.
-    let mut pixels = vec![0u8; usize::try_from(decoder.total_bytes()).ok()?];
-    decoder.read_image(&mut pixels).ok()?;
-    Some((w, h, bytes, grayscale))
-}
-
-/// Generate one PDF page from any readable raster input.
-/// Without resize, an 8-bit grayscale/RGB JPEG is embedded directly as
-/// /DCTDecode (`jpeg_to_embed`); CMYK and other JPEGs are decoded.
-/// Other raster formats are decoded once (including registered modules),
-/// resized when requested, flattened over white, and written as RGB /FlateDecode.
-/// Page policy: one output pixel equals one PDF point.
-fn convert_to_pdf(
-    input_path: &Path,
-    output_path: &Path,
-    options: &ImageOptions,
-) -> Result<(), AppError> {
-    use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref};
-
-    let probed_format = super::probe::probe_image(input_path)?;
-    if probed_format.0 == "svg" || probed_format.0 == "pdf" {
-        return Err(AppError::Execute(format!(
-            "{} to PDF conversion is not supported",
-            probed_format.0.to_uppercase()
-        )));
-    }
-    // Protect direct calls to the executor, not just the validate -> execute pipeline.
-    if probed_format.0 == "gif" {
-        super::validate::validate_static_gif(input_path)?;
-    }
-
-    let direct_jpeg = if probed_format.0 == "jpg" {
-        jpeg_to_embed(input_path, options)
-    } else {
-        None
-    };
-
-    let (width, height, image_data, filter, is_grayscale) =
-        if let Some((w, h, bytes, grayscale)) = direct_jpeg {
-            (w, h, bytes, Filter::DctDecode, grayscale)
-        } else {
-            // Defense in depth even when callers bypass the handler's validate step.
-            crate::image_limits::validate_image_dimensions(input_path)?;
-            let mut image = super::formats::decode_file(input_path)?;
-            if let Some((w, h)) = compute_resize_target(image.width(), image.height(), options) {
-                image = image.resize_exact(w, h, image::imageops::FilterType::Lanczos3);
-            }
-            let (w, h) = (image.width(), image.height());
-            let rgb = flatten_rgba_to_rgb_over_white(&image.to_rgba8());
-            let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&rgb, 6);
-            (w, h, compressed, Filter::FlateDecode, false)
-        };
-
-    // Exactly five indirect PDF objects: catalog, pages, page, image, content.
-    let catalog_id = Ref::new(1);
-    let pages_id = Ref::new(2);
-    let page_id = Ref::new(3);
-    let image_id = Ref::new(4);
-    let content_id = Ref::new(5);
-
-    let mut pdf = Pdf::new();
-    pdf.catalog(catalog_id).pages(pages_id);
-    pdf.pages(pages_id).kids([page_id]).count(1);
-
-    let mut page = pdf.page(page_id);
-    page.parent(pages_id);
-    page.media_box(Rect::new(0.0, 0.0, width as f32, height as f32));
-    page.contents(content_id);
-    page.resources().x_objects().pair(Name(b"Im1"), image_id);
-    page.finish();
-
-    let mut image_obj = pdf.image_xobject(image_id, &image_data);
-    image_obj.width(width as i32);
-    image_obj.height(height as i32);
-    if is_grayscale {
-        image_obj.color_space().device_gray();
-    } else {
-        image_obj.color_space().device_rgb();
-    }
-    image_obj.bits_per_component(8);
-    image_obj.filter(filter);
-    image_obj.finish();
-
-    let mut content = Content::new();
-    content.save_state();
-    content.transform([width as f32, 0.0, 0.0, height as f32, 0.0, 0.0]);
-    content.x_object(Name(b"Im1"));
-    content.restore_state();
-    pdf.stream(content_id, &content.finish());
-
-    zero_fs::write_output(
-        output_path,
-        &pdf.finish(),
-        crate::conversion::types::clobber(options.overwrite),
-    )
-    .map_err(|e| AppError::Io(format!("Failed to write PDF: {}", e)))?;
-    Ok(())
-}
-
 pub fn execute_image_conversion(request: &ConversionRequest) -> Result<ConversionResult, AppError> {
     execute_image_conversion_with(request, &ExecContext::none())
 }
@@ -221,7 +47,9 @@ pub fn execute_image_conversion_with(
     // PDF output uses a dedicated generation path — it reads the input itself,
     // so intercept before the generic decode to avoid decoding the image twice.
     if request.output_format.0.to_lowercase() == "pdf" {
-        convert_to_pdf(input_path, output_path, &options)?;
+        let bytes = super::pdf::single_page(input_path, &options, ctx)?;
+        zero_fs::write_output(output_path, &bytes, request.clobber())
+            .map_err(|e| AppError::Io(format!("Failed to write PDF: {e}")))?;
         return Ok(ConversionResult {
             success: true,
             output_path: Some(request.output_path.clone()),
@@ -236,14 +64,19 @@ pub fn execute_image_conversion_with(
     let is_svg = input_format == "svg";
 
     let target = request.output_format.0.to_lowercase();
+    let crop_icon = target == "ico" && options.ico_crop;
     let module = super::formats::find(&target);
     let keep_exif =
         module.is_some_and(|m| matches!(m.descriptor.id, "jpg" | "png" | "webp" | "avif"));
     let mut img = match input_format.as_str() {
         "svg" => {
             let dims = super::svg::validate_svg_dimensions(input_path)?;
-            let target_size = compute_resize_target(dims.width, dims.height, &options)
-                .or(Some((dims.width, dims.height)));
+            let target_size = if crop_icon {
+                Some((dims.width, dims.height))
+            } else {
+                compute_resize_target(dims.width, dims.height, &options)
+                    .or(Some((dims.width, dims.height)))
+            };
             super::svg::rasterize_svg(input_path, target_size)?
         }
         #[cfg(feature = "heic")]
@@ -261,8 +94,17 @@ pub fn execute_image_conversion_with(
         }
     };
 
-    // Apply Resizing if needed (SVG already scaled during rasterization)
-    if !is_svg {
+    if crop_icon {
+        let side = img.width().min(img.height());
+        img = img.crop_imm(
+            (img.width() - side) / 2,
+            (img.height() - side) / 2,
+            side,
+            side,
+        );
+    }
+    // Other SVG targets were scaled during rasterization.
+    if !is_svg || crop_icon {
         if let Some((target_w, target_h)) =
             compute_resize_target(img.width(), img.height(), &options)
         {
@@ -363,6 +205,29 @@ mod tests {
         img.save_with_format(f.path(), image::ImageFormat::Ico)
             .unwrap();
         f
+    }
+
+    #[test]
+    fn icon_crop_is_centered_and_opt_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("landscape.png");
+        let img: RgbImage = ImageBuffer::from_fn(8, 4, |x, _| image::Rgb([x as u8 * 30, 0, 0]));
+        img.save(&source).unwrap();
+        for (crop, w, red) in [(false, 8, 0), (true, 4, 60)] {
+            let out = dir.path().join(format!("{crop}.ico"));
+            let mut request = make_request(
+                source.to_str().unwrap(),
+                out.to_str().unwrap(),
+                "ico",
+                90,
+                false,
+            );
+            request.options = json!({"ico_crop":crop});
+            execute_image_conversion(&request).unwrap();
+            let decoded = image::open(&out).unwrap().to_rgb8();
+            assert_eq!(decoded.dimensions(), (w, 4));
+            assert_eq!(decoded.get_pixel(0, 0)[0], red);
+        }
     }
 
     #[test]
@@ -1182,53 +1047,6 @@ mod tests {
         let decoded = ImageReader::open(&output).unwrap().decode().unwrap();
         assert_eq!(decoded.width(), 1);
         assert_eq!(decoded.height(), 1);
-    }
-
-    // ═══════════════════════════════════════════
-    // Alpha Flatten Helper Tests
-    // ═══════════════════════════════════════════
-
-    #[test]
-    fn flatten_alpha_transparent_becomes_white() {
-        let mut img = image::RgbaImage::new(1, 1);
-        img.put_pixel(0, 0, image::Rgba([0, 0, 0, 0])); // fully transparent
-        let rgb = super::flatten_rgba_to_rgb_over_white(&img);
-        assert_eq!(
-            rgb,
-            vec![255, 255, 255],
-            "Fully transparent pixel must become white"
-        );
-    }
-
-    #[test]
-    fn flatten_alpha_semitransparent_composites_correctly() {
-        let mut img = image::RgbaImage::new(1, 1);
-        // 50% red over white: (255*0.5 + 255*0.5, 0*0.5 + 255*0.5, 0*0.5 + 255*0.5) = (255, 128, 128)
-        img.put_pixel(0, 0, image::Rgba([255, 0, 0, 128]));
-        let rgb = super::flatten_rgba_to_rgb_over_white(&img);
-        // alpha = 128/255 ≈ 0.502
-        // r = 255*0.502 + 255*0.498 = 255
-        // g = 0*0.502 + 255*0.498 ≈ 127
-        // b = 0*0.502 + 255*0.498 ≈ 127
-        assert_eq!(rgb[0], 255, "Red channel");
-        assert!(
-            (rgb[1] as i16 - 127).abs() <= 1,
-            "Green channel should be ~127, got {}",
-            rgb[1]
-        );
-        assert!(
-            (rgb[2] as i16 - 127).abs() <= 1,
-            "Blue channel should be ~127, got {}",
-            rgb[2]
-        );
-    }
-
-    #[test]
-    fn flatten_alpha_opaque_black_stays_black() {
-        let mut img = image::RgbaImage::new(1, 1);
-        img.put_pixel(0, 0, image::Rgba([0, 0, 0, 255])); // fully opaque black
-        let rgb = super::flatten_rgba_to_rgb_over_white(&img);
-        assert_eq!(rgb, vec![0, 0, 0], "Fully opaque black must remain black");
     }
 
     // ═══════════════════════════════════════════

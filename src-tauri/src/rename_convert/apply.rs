@@ -134,7 +134,6 @@ impl ExplorerSettler {
         }
     }
 
-    #[cfg(test)]
     fn has_pending(&self) -> bool {
         self.pending.is_some()
     }
@@ -143,16 +142,20 @@ impl ExplorerSettler {
         let Some((pending, event_at)) = self.pending.take() else {
             return;
         };
+        let started = Instant::now();
         let (heard, done_at) = pending.wait();
-        super::debug(&format!(
-            "file notice heard={heard} after {:?}",
-            done_at.saturating_duration_since(event_at)
-        ));
         if heard {
             if let Some(settle) = remaining_wait(done_at, Instant::now(), super::EXPLORER_SETTLE) {
                 std::thread::sleep(settle);
             }
         }
+        // The listener can finish during encoding. Only the wait here (including
+        // any remaining settle time) delays the move.
+        super::debug_args(format_args!(
+            "file notice heard={heard} since_event={:?} blocked={:?}",
+            done_at.saturating_duration_since(event_at),
+            started.elapsed()
+        ));
     }
 }
 
@@ -213,6 +216,17 @@ pub fn run_outcome(
     // Start listening for Explorer's rename notice right away so the wait
     // overlaps with conversion rather than delaying fast-enough conversions.
     let mut settler = ExplorerSettler::start(job);
+    super::debug_args(format_args!(
+        "job start {} -> {} keep={} menu={} event={:?} since_event={:?} notice_pending={}",
+        job.source,
+        job.target,
+        job.keep_original,
+        job.from_menu,
+        job.renamed_at,
+        job.renamed_at
+            .map(|at| started.saturating_duration_since(at)),
+        settler.has_pending()
+    ));
     // Which file this is: if something else is put under the name meanwhile,
     // that file is left alone (not swapped, binned or renamed back).
     let mut identity = job.admitted_id.map(|id| id.0);
@@ -537,8 +551,8 @@ fn convert_then_swap(
         }
         return Err(err);
     }
-    super::debug(&format!(
-        "swap end {:?} elapsed={:?}",
+    super::debug_args(format_args!(
+        "swap end {:?} backup={backup:?} elapsed={:?}",
         job.final_path,
         started_swap.elapsed()
     ));
@@ -1379,6 +1393,26 @@ mod notice_wait_tests {
                 &test_job(false, false, Some(fresh)),
                 fresh + super::super::EXPLORER_RENAME_WAIT
             ),
+            None
+        );
+    }
+
+    #[test]
+    fn slow_dds_encode_consumes_the_notice_and_settle_budgets() {
+        let at = Instant::now();
+        let mut job = test_job(false, false, Some(at));
+        job.current = job.original.with_extension("dds");
+        job.final_path = job.current.clone();
+        job.target = "dds".into();
+
+        let start = at + Duration::from_millis(400);
+        let wait = file_notice_wait(&job, start).unwrap();
+        assert_eq!(wait, Duration::from_millis(1100));
+        let latest_notice = start + wait;
+        let encoded = start + Duration::from_secs(10);
+        assert_eq!(file_notice_wait(&job, encoded), None);
+        assert_eq!(
+            remaining_wait(latest_notice, encoded, super::super::EXPLORER_SETTLE),
             None
         );
     }

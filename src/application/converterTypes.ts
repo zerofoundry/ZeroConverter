@@ -124,6 +124,7 @@ export interface JobRequestSnapshot {
 }
 
 export interface JobStatusDto {
+  output_is_folder: boolean;
   id: string;
   status: string;
   request: JobRequestSnapshot;

@@ -24,6 +24,8 @@ export class VideoEngineDeclined extends Error {
  * the gateway or stores.
  */
 export const converterClient = {
+  wheelSource: converterGateway.wheelSource,
+  wheelSubmit: converterGateway.wheelSubmit,
   async getStatus() {
     return await converterGateway.getAppStatus();
   },

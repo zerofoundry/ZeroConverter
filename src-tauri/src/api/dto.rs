@@ -51,6 +51,7 @@ pub struct JobFailureDto {
 
 #[derive(Serialize, Deserialize)]
 pub struct JobStatusDto {
+    pub output_is_folder: bool,
     pub id: String,
     pub status: String,
     pub request: JobRequestSnapshotDto,
@@ -180,8 +181,10 @@ pub enum JobEventDto {
 
 impl From<ConversionJob> for JobStatusDto {
     fn from(job: ConversionJob) -> Self {
+        let output_is_folder = job.is_folder();
         let req = job.request;
         Self {
+            output_is_folder,
             id: job.id,
             status: format!("{:?}", job.status),
             request: JobRequestSnapshotDto {

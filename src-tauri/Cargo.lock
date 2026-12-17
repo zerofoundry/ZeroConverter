@@ -8124,6 +8124,7 @@ dependencies = [
  "image",
  "jxl-oxide",
  "ktx2",
+ "libloading",
  "libwebp-sys",
  "miniz_oxide",
  "mp3lame-encoder",

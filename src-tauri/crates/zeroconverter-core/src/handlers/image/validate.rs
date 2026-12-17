@@ -52,7 +52,7 @@ pub(super) fn validate_static_gif(path: &Path) -> Result<(), AppError> {
 /// An animated PNG keeps its later frames in chunks a still decoder skips,
 /// so only the first would survive: refused like an animated GIF. A header
 /// that does not read is left to the decoder, which reports it.
-fn validate_static_png(path: &Path) -> Result<(), AppError> {
+pub(super) fn validate_static_png(path: &Path) -> Result<(), AppError> {
     let Ok(file) = std::fs::File::open(path) else {
         return Ok(());
     };
@@ -230,10 +230,13 @@ pub fn validate_image_conversion(
 
     // ICO output: enforce 256x256 max (same-format ICO → ICO is refused above)
     if output_id == "ico" {
-        let (final_w, final_h) = match compute_resize_target(dims.width, dims.height, &options) {
-            Some((w, h)) => (w, h),
-            None => (dims.width, dims.height),
+        let side = dims.width.min(dims.height);
+        let (w, h) = if options.ico_crop {
+            (side, side)
+        } else {
+            (dims.width, dims.height)
         };
+        let (final_w, final_h) = compute_resize_target(w, h, &options).unwrap_or((w, h));
 
         if final_w > MAX_ICO_DIMENSION || final_h > MAX_ICO_DIMENSION {
             return Err(AppError::IcoTooLarge {
@@ -993,6 +996,7 @@ mod tests {
             let err = validate_image_conversion(&req, &input_format).unwrap_err();
             assert!(err.to_string().contains("Animated PNG"), "{target}: {err}");
         }
+        assert!(super::super::validate_pdf_inputs(&[file.path().to_owned()]).is_err());
         // A still PNG still passes.
         let still = make_real_png();
         let req = make_request(
@@ -1008,6 +1012,7 @@ mod tests {
     #[test]
     fn validate_rejects_animated_gif() {
         let input = make_animated_gif();
+        assert!(super::super::validate_pdf_inputs(&[input.path().to_owned()]).is_err());
         let req = make_request(
             input.path().to_str().unwrap(),
             "/tmp/output.png",

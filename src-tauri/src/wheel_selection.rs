@@ -1,0 +1,538 @@
+//! Snapshot a visible Shell item or focused selection before the wheel takes focus.
+//! Never fall back to another window, a hidden tab, a folder or the clipboard.
+use std::path::PathBuf;
+use windows::{
+    core::{w, Interface, PCWSTR},
+    Win32::{
+        Foundation::{HWND, POINT},
+        Storage::FileSystem::GetDriveTypeW,
+        System::{
+            Com::{
+                CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IDispatch,
+                IServiceProvider, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
+            },
+            SystemServices::{SFGAO_FILESYSTEM, SFGAO_FOLDER, SFGAO_LINK},
+            Variant::{VARIANT, VT_I4},
+            WindowsProgramming::DRIVE_FIXED,
+        },
+        UI::{Accessibility::*, Shell::*, WindowsAndMessaging::*},
+    },
+};
+
+type Result<T> = std::result::Result<T, &'static str>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Source {
+    top: HWND,
+    focus: HWND,
+    tab: Option<HWND>, // None is desktop only. Unknown Explorer tabs are rejected.
+}
+
+fn only<T>(choices: impl IntoIterator<Item = T>) -> Result<T> {
+    let mut choices = choices.into_iter();
+    let one = choices.next().ok_or("no_match")?;
+    if choices.next().is_some() {
+        return Err("ambiguous");
+    }
+    Ok(one)
+}
+
+struct Candidate<T> {
+    top: HWND,
+    tab: HWND,
+    value: T,
+}
+fn match_tab<T>(source: Source, candidates: Vec<Candidate<T>>) -> Result<T> {
+    let tab = source.tab.ok_or("missing_tab")?;
+    only(
+        candidates
+            .into_iter()
+            .filter(|c| c.top == source.top && c.tab == tab)
+            .map(|c| c.value),
+    )
+}
+
+#[derive(PartialEq, Eq)]
+struct Snapshot {
+    view: HWND,
+    paths: Vec<PathBuf>,
+}
+
+// Check foreground, focus and tab on both sides of each independent Shell read.
+fn stable_selection(
+    mut source: impl FnMut() -> Result<Source>,
+    mut read: impl FnMut(Source) -> Result<Snapshot>,
+) -> Result<Snapshot> {
+    let origin = source()?;
+    let first = read(origin)?;
+    if source()? != origin {
+        return Err("source_changed");
+    }
+    if first.paths.is_empty() {
+        return Err("empty");
+    }
+    let second = read(origin)?;
+    if source()? != origin {
+        return Err("source_changed");
+    }
+    if first != second {
+        return Err("selection_changed");
+    }
+    Ok(first)
+}
+
+/// Call on a worker thread. Only paths leave the COM apartment, never interfaces.
+/// This is a selection snapshot, not permission to skip the engine's input checks.
+pub(crate) fn capture(x: i32, y: i32) -> Result<Vec<PathBuf>> {
+    let _apartment = Apartment::init()?;
+    let point = POINT { x, y };
+    stable_selection(|| source(point), |origin| read(origin, point)).map(|snapshot| snapshot.paths)
+}
+
+struct Apartment(());
+impl Apartment {
+    fn init() -> Result<Self> {
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
+            .ok()
+            .map_err(|_| "sta")?;
+        Ok(Self(()))
+    }
+}
+impl Drop for Apartment {
+    fn drop(&mut self) {
+        unsafe { CoUninitialize() };
+    }
+}
+
+unsafe fn active_tab(top: HWND) -> Result<HWND> {
+    let mut visible = Vec::new();
+    let mut last = None;
+    for _ in 0..=256 {
+        let Ok(tab) = FindWindowExW(Some(top), last, w!("ShellTabWindowClass"), PCWSTR::null())
+        else {
+            return only(visible);
+        };
+        if IsWindowVisible(tab).as_bool() {
+            visible.push(tab);
+        }
+        last = Some(tab);
+    }
+    Err("tab_limit")
+}
+
+fn source(point: POINT) -> Result<Source> {
+    unsafe {
+        let top = GetAncestor(WindowFromPoint(point), GA_ROOT);
+        let thread = GetWindowThreadProcessId(top, None);
+        if thread == 0 {
+            return Err("no_foreground");
+        }
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        GetGUIThreadInfo(thread, &mut info).map_err(|_| "focus_unknown")?;
+        let mut buf = [0; 128];
+        let len = GetClassNameW(top, &mut buf) as usize;
+        let tab = match String::from_utf16_lossy(&buf[..len]).as_str() {
+            "Progman" | "WorkerW" => None,
+            "CabinetWClass" | "ExploreWClass" => Some(active_tab(top)?),
+            _ => return Err("outside_explorer"),
+        };
+        Ok(Source {
+            top,
+            tab,
+            focus: if GetForegroundWindow() == top && info.hwndActive == top {
+                info.hwndFocus
+            } else {
+                HWND::default()
+            },
+        })
+    }
+}
+
+// All Shell interfaces stay in the calling STA. No selection is read during resolution.
+unsafe fn number(n: i32) -> VARIANT {
+    let mut value = VARIANT::default();
+    (*value.Anonymous.Anonymous).vt = VT_I4;
+    (*value.Anonymous.Anonymous).Anonymous.lVal = n;
+    value
+}
+unsafe fn browser(dispatch: IDispatch) -> Result<IShellBrowser> {
+    let provider: IServiceProvider = dispatch.cast().map_err(|_| "provider")?;
+    provider
+        .QueryService(&SID_STopLevelBrowser)
+        .map_err(|_| "browser")
+}
+unsafe fn shell() -> Result<IShellWindows> {
+    CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).map_err(|_| "shell")
+}
+unsafe fn desktop(shell: &IShellWindows) -> Result<IShellView> {
+    let dispatch = shell
+        .FindWindowSW(
+            &number(CSIDL_DESKTOP as i32),
+            &VARIANT::default(),
+            SWC_DESKTOP,
+            &mut 0,
+            SWFO_NEEDDISPATCH,
+        )
+        .map_err(|_| "desktop")?;
+    browser(dispatch)?
+        .QueryActiveShellView()
+        .map_err(|_| "desktop_view")
+}
+unsafe fn explorer(shell: &IShellWindows, origin: Source) -> Result<IShellView> {
+    let count = shell.Count().map_err(|_| "window_count")?;
+    if !(1..=256).contains(&count) {
+        return Err("window_limit");
+    }
+    let mut candidates = Vec::new();
+    for i in 0..count {
+        let dispatch = shell.Item(&number(i)).map_err(|_| "shell_item")?;
+        let web: IWebBrowser2 = dispatch.cast().map_err(|_| "web_browser")?;
+        let top = HWND(web.HWND().map_err(|_| "window")?.0 as _);
+        if top != origin.top {
+            continue;
+        }
+        let value = browser(dispatch)?;
+        let tab = value.GetWindow().map_err(|_| "tab_window")?;
+        candidates.push(Candidate { top, tab, value });
+    }
+    if shell.Count().ok() != Some(count) {
+        return Err("window_set_changed");
+    }
+    match_tab(origin, candidates)?
+        .QueryActiveShellView()
+        .map_err(|_| "explorer_view")
+}
+
+unsafe fn path(item: IShellItem) -> Result<PathBuf> {
+    let flags = item
+        .GetAttributes(SFGAO_FILESYSTEM | SFGAO_FOLDER | SFGAO_LINK)
+        .map_err(|_| "attributes")?;
+    if flags != SFGAO_FILESYSTEM {
+        return Err("not_plain_file");
+    }
+    let name = item
+        .GetDisplayName(SIGDN_FILESYSPATH)
+        .map_err(|_| "not_path")?;
+    // SIGDN_FILESYSPATH returns a COM task allocation. Copy before freeing, including on invalid UTF-16.
+    let value = name.to_string();
+    CoTaskMemFree(Some(name.0 as _));
+    let value = value.map_err(|_| "invalid_unicode")?;
+    let bytes = value.as_bytes();
+    if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || &bytes[1..3] != b":\\" {
+        return Err("not_drive_path");
+    }
+    let drive = [bytes[0] as u16, 58, 92, 0];
+    if GetDriveTypeW(PCWSTR(drive.as_ptr())) != DRIVE_FIXED {
+        return Err("not_fixed_drive");
+    }
+    Ok(value.into())
+}
+
+// The accessibility name is only a lookup key. Never build a path from it:
+// hidden extensions, virtual folders and duplicate names can make it ambiguous.
+unsafe fn hovered_name(view: HWND, point: POINT) -> Result<Option<String>> {
+    let under = WindowFromPoint(point);
+    if under != view && !IsChild(view, under).as_bool() {
+        return Err("outside_view");
+    }
+    let automation: IUIAutomation =
+        CoCreateInstance(&CUIAutomation, None, CLSCTX_ALL).map_err(|_| "automation")?;
+    let walker = automation.ControlViewWalker().map_err(|_| "walker")?;
+    let mut element = automation.ElementFromPoint(point).map_err(|_| "hit_test")?;
+    let mut pid = 0;
+    GetWindowThreadProcessId(view, Some(&mut pid));
+    for _ in 0..8 {
+        if pid == 0 || element.CurrentProcessId().ok() != Some(pid as i32) {
+            return Err("different_process");
+        }
+        let control = element.CurrentControlType().map_err(|_| "control")?;
+        if control == UIA_ListItemControlTypeId || control == UIA_DataItemControlTypeId {
+            let r = element.CurrentBoundingRectangle().map_err(|_| "bounds")?;
+            if point.x < r.left || point.x >= r.right || point.y < r.top || point.y >= r.bottom {
+                return Err("outside_item");
+            }
+            let label = element.CurrentName().map_err(|_| "item_label")?;
+            if label.is_empty() {
+                return Err("empty_label");
+            }
+            return String::from_utf16(&label).map(Some).map_err(|_| "unicode");
+        }
+        if control == UIA_ListControlTypeId || control == UIA_DataGridControlTypeId {
+            return Ok(None);
+        }
+        element = walker.GetParentElement(&element).map_err(|_| "parent")?;
+    }
+    Err("no_shell_item")
+}
+
+unsafe fn resolve_hover(folder: &IFolderView2, label: &str) -> Result<IShellItem> {
+    let count = folder.ItemCount(SVGIO_ALLVIEW).map_err(|_| "item_count")?;
+    if !(1..=4096).contains(&count) {
+        return Err("view_limit");
+    }
+    let items: IShellItemArray = folder.Items(SVGIO_ALLVIEW).map_err(|_| "view_items")?;
+    if items.GetCount().ok() != Some(count as u32) {
+        return Err("view_changed");
+    }
+    let mut found = None;
+    for i in 0..count as u32 {
+        let item = items.GetItemAt(i).map_err(|_| "item")?;
+        let text = item
+            .GetDisplayName(SIGDN_NORMALDISPLAY)
+            .map_err(|_| "display_name")?;
+        let name = text.to_string();
+        CoTaskMemFree(Some(text.0 as _));
+        if name.map_err(|_| "unicode")? == label {
+            if found.is_some() {
+                return Err("ambiguous");
+            }
+            found = Some(item);
+        }
+    }
+    found.ok_or("no_match")
+}
+
+fn targets(hit: Option<PathBuf>, selected: Vec<PathBuf>) -> Vec<PathBuf> {
+    match hit {
+        Some(path) if !selected.contains(&path) => vec![path],
+        _ => selected,
+    }
+}
+
+fn read(origin: Source, point: POINT) -> Result<Snapshot> {
+    // SAFETY: capture owns this thread’s STA until both reads and all COM drops finish.
+    // Handles from other processes are only passed back to Win32 for identity checks.
+    unsafe {
+        let shell = shell()?;
+        let active = if origin.tab.is_some() {
+            explorer(&shell, origin)?
+        } else {
+            desktop(&shell)?
+        };
+        let view = active.GetWindow().map_err(|_| "view")?;
+        let owner = origin.tab.unwrap_or(origin.top);
+        if !IsWindowVisible(view).as_bool()
+            || GetAncestor(view, GA_ROOT) != origin.top
+            || !IsChild(owner, view).as_bool()
+        {
+            return Err("view_not_focused");
+        }
+        let folder: IFolderView2 = active.cast().map_err(|_| "folder_view")?;
+        if source(point)? != origin {
+            return Err("source_changed");
+        }
+        let hit = hovered_name(view, point)?
+            .map(|name| path(resolve_hover(&folder, &name)?))
+            .transpose()?;
+        if hit.is_none() && !(origin.focus == view || IsChild(view, origin.focus).as_bool()) {
+            return Err("no_focused_selection");
+        }
+        let count = folder
+            .ItemCount(SVGIO_SELECTION)
+            .map_err(|_| "selection_count")?;
+        if count == 0 {
+            return Ok(Snapshot {
+                view,
+                paths: hit.into_iter().collect(),
+            });
+        }
+        if !(1..=512).contains(&count) {
+            return Err("selection_limit");
+        }
+        let selected = folder.GetSelection(false).map_err(|_| "selection")?;
+        if selected.GetCount().ok() != Some(count as u32) {
+            return Err("selection_count_changed");
+        }
+        let mut paths = Vec::new();
+        let mut unsupported = false;
+        for index in 0..count as u32 {
+            match path(selected.GetItemAt(index).map_err(|_| "selection_item")?) {
+                Ok(p) => paths.push(p),
+                Err("not_plain_file" | "not_fixed_drive" | "not_drive_path") => unsupported = true,
+                Err(e) => return Err(e),
+            }
+        }
+        if unsupported && hit.as_ref().is_none_or(|p| paths.contains(p)) {
+            return Err("unsupported_selection");
+        }
+        Ok(Snapshot {
+            view,
+            paths: targets(hit, paths),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pointer_takes_priority_unless_part_of_the_selection() {
+        let group = vec![PathBuf::from("first.png"), PathBuf::from("second.jpg")];
+        assert_eq!(targets(None, group.clone()), group);
+        assert_eq!(targets(Some(group[1].clone()), group.clone()), group);
+        for previous in [vec![], group] {
+            assert_eq!(
+                targets(Some("third.pdf".into()), previous),
+                [PathBuf::from("third.pdf")]
+            );
+        }
+    }
+
+    fn hwnd(id: usize) -> HWND {
+        HWND(id as _)
+    }
+    fn origin() -> Source {
+        Source {
+            top: hwnd(1),
+            focus: hwnd(7),
+            tab: Some(hwnd(2)),
+        }
+    }
+    fn candidate(top: usize, tab: usize, value: &str) -> Candidate<&str> {
+        Candidate {
+            top: hwnd(top),
+            tab: hwnd(tab),
+            value,
+        }
+    }
+    fn sample(paths: &[&str]) -> Snapshot {
+        Snapshot {
+            view: hwnd(9),
+            paths: paths.iter().map(PathBuf::from).collect(),
+        }
+    }
+
+    #[test]
+    fn both_tabs_same_basename_different_paths() {
+        for (tab, side) in [(2, "left"), (3, "right")] {
+            let mut source = origin();
+            source.tab = Some(hwnd(tab));
+            let result = stable_selection(
+                || Ok(source),
+                |s| {
+                    let entry = match_tab(
+                        s,
+                        vec![
+                            candidate(5, 2, "other"),
+                            candidate(1, 3, "right"),
+                            candidate(1, 2, "left"),
+                        ],
+                    )?;
+                    Ok(Snapshot {
+                        view: hwnd(9),
+                        paths: vec![PathBuf::from(entry).join("same.svg")],
+                    })
+                },
+            )
+            .unwrap();
+            assert_eq!(result.paths, [PathBuf::from(side).join("same.svg")]);
+        }
+    }
+    #[test]
+    fn no_visible_tab_and_two_visible_tabs_rejected() {
+        assert_eq!(only::<usize>([]), Err("no_match"));
+        assert_eq!(only([2, 3]), Err("ambiguous"));
+    }
+    #[test]
+    fn no_fallback_to_background() {
+        assert_eq!(
+            match_tab(
+                origin(),
+                vec![candidate(1, 3, "inactive"), candidate(4, 2, "other")]
+            ),
+            Err("no_match")
+        );
+    }
+    #[test]
+    fn duplicate_match_rejected() {
+        assert_eq!(
+            match_tab(origin(), vec![candidate(1, 2, "a"), candidate(1, 2, "b")]),
+            Err("ambiguous")
+        );
+    }
+    #[test]
+    fn empty_active_tab_stays_empty() {
+        let result = stable_selection(
+            || Ok(origin()),
+            |s| {
+                let item = match_tab(s, vec![candidate(1, 3, "inactive"), candidate(1, 2, "")])?;
+                Ok(sample(if item.is_empty() { &[] } else { &["inactive"] }))
+            },
+        );
+        assert_eq!(result.err(), Some("empty"));
+    }
+    #[test]
+    fn stable_desktop_multi_select() {
+        let desktop = Source {
+            tab: None,
+            ..origin()
+        };
+        let result = stable_selection(
+            || Ok(desktop),
+            |s| {
+                assert!(s.tab.is_none());
+                Ok(sample(&["a.png", "b.png"]))
+            },
+        );
+        assert_eq!(result.unwrap().paths.len(), 2);
+    }
+    #[test]
+    fn changes_during_either_read_rejected() {
+        for changed in [
+            Source {
+                tab: Some(hwnd(3)),
+                ..origin()
+            },
+            Source {
+                top: hwnd(4),
+                ..origin()
+            },
+            Source {
+                focus: hwnd(8),
+                ..origin()
+            },
+            Source {
+                tab: None,
+                ..origin()
+            },
+        ] {
+            for sequence in [[origin(), changed, origin()], [origin(), origin(), changed]] {
+                let mut sources = sequence.into_iter();
+                let result =
+                    stable_selection(|| Ok(sources.next().unwrap()), |_| Ok(sample(&["a"])));
+                assert_eq!(result.err(), Some("source_changed"));
+            }
+        }
+    }
+    #[test]
+    fn same_count_replacement_rejected() {
+        let mut values = [sample(&["a"]), sample(&["b"])].into_iter();
+        let result = stable_selection(|| Ok(origin()), |_| Ok(values.next().unwrap()));
+        assert_eq!(result.err(), Some("selection_changed"));
+    }
+    #[test]
+    fn view_replacement_rejected() {
+        let mut values = [
+            sample(&["a"]),
+            Snapshot {
+                view: hwnd(11),
+                ..sample(&["a"])
+            },
+        ]
+        .into_iter();
+        let result = stable_selection(|| Ok(origin()), |_| Ok(values.next().unwrap()));
+        assert_eq!(result.err(), Some("selection_changed"));
+    }
+    #[test]
+    fn failure_on_second_read_rejects_all() {
+        let mut values = [Ok(sample(&["a", "b"])), Err("selection_item")].into_iter();
+        assert_eq!(
+            stable_selection(|| Ok(origin()), |_| values.next().unwrap()).err(),
+            Some("selection_item")
+        );
+    }
+}

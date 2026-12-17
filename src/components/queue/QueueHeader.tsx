@@ -43,8 +43,8 @@ export const QueueHeader: React.FC<QueueHeaderProps> = ({
   const percent = summary ? Math.round(((summary.completed + summary.failed) / (summary.total || 1)) * 100) : 0;
 
   return (
-    <div className="relative z-10 flex h-11 shrink-0 items-center justify-between ps-6 pe-4">
-      <div className="flex items-baseline gap-2.5">
+    <div className="relative z-10 flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1 ps-6 pe-4 py-1.5">
+      <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="type-panel-header whitespace-nowrap text-text-primary">
           {hasJobs ? t("queue.converting") : hasPending ? t("queue.readyToConvert") : t("queue.title")}
         </h2>

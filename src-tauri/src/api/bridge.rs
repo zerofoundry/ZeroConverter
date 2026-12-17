@@ -109,7 +109,7 @@ pub fn attach_job_events(
     Ok(())
 }
 
-fn map_submit_dto_to_request(
+pub(crate) fn map_submit_dto_to_request(
     r: &super::dto::ConversionSubmitDto,
     pipeline: &crate::core::conversion::pipeline::ConversionPipeline,
 ) -> Result<ConversionRequest, AppError> {
@@ -385,6 +385,22 @@ fn resolve_openable_output(
 
     let canonical = dunce::canonicalize(raw_path)
         .map_err(|_| AppError::Execute("Output file is not accessible".to_string()))?;
+    if job.is_folder() {
+        // Only the core's folder submission can set this tag. Never accept
+        // an arbitrary directory from the renderer, or follow a replacement link.
+        let planned = Path::new(&job.request.output_path);
+        let root = dunce::canonicalize(&job.request.output_root)
+            .map_err(|_| AppError::Validate("Output root is not accessible".into()))?;
+        if !canonical.is_dir()
+            || Path::new(raw_path) != planned
+            || canonical.parent() != Some(root.as_path())
+            || canonical.file_name() != planned.file_name()
+            || job.output_paths.is_empty()
+        {
+            return Err(AppError::Validate("Unexpected output folder".into()));
+        }
+        return Ok(canonical);
+    }
     if !canonical.is_file() {
         return Err(AppError::Validate("Output path is not a file".to_string()));
     }
@@ -414,6 +430,18 @@ fn resolve_openable_output(
         ));
     }
 
+    // Assemblies are registered only by the native queue. Never trust a
+    // renderer-supplied option to extend the opener's allowlist.
+    if job.is_assembly() {
+        if matches!(ext, "pdf" | "txt")
+            && ext == job.request.output_format.0
+            && canonical.parent() == Some(approved_root.as_path())
+            && canonical.file_name() == Path::new(&job.request.output_path).file_name()
+        {
+            return Ok(canonical);
+        }
+        return Err(AppError::Validate("Unexpected document output".into()));
+    }
     // Match the actual extension to this job's requested output descriptor,
     // not merely ANY writable extension in the application.
     let permitted = registry
@@ -515,6 +543,58 @@ mod tests {
         assert_eq!(result.max_height, Some(256));
         assert!(result.message.is_some());
         assert!(result.message.as_ref().unwrap().contains("256x256"));
+    }
+
+    #[tokio::test]
+    async fn batch_keeps_ten_individual_targets_and_isolates_icon_settings() {
+        use crate::core::conversion::pipeline::ConversionPipeline;
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = make_test_job_manager();
+        let pipeline = Arc::new(ConversionPipeline::new(Arc::new(test_registry())));
+        let formats = [
+            "ico", "webp", "jpg", "webp", "jpg", "jpg", "webp", "webp", "webp", "webp",
+        ];
+        let mut requests = Vec::new();
+        for (index, format) in formats.iter().enumerate() {
+            let path = dir.path().join(format!("asset-{index}.png"));
+            image::RgbImage::from_pixel(360, 280, image::Rgb([20, 60, 120]))
+                .save(&path)
+                .unwrap();
+            let mut item = serde_json::json!({"input_path":path,"output_format":format,"overwrite":false,"recycle_original":false});
+            if *format == "ico" {
+                item["ico_crop"] = true.into();
+                item["resize_mode"] = "fit_box".into();
+                item["resize_width"] = 128.into();
+                item["resize_height"] = 128.into();
+            }
+            requests.push(
+                map_submit_dto_to_request(&serde_json::from_value(item).unwrap(), &pipeline)
+                    .unwrap(),
+            );
+        }
+        let ids = mgr.submit_batch(requests, pipeline);
+        assert_eq!(ids.len(), formats.len());
+        tokio::time::timeout(std::time::Duration::from_secs(45), async {
+            for (id, format) in ids.iter().zip(formats) {
+                while !mgr.get_job(id).unwrap().status.is_terminal() {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+                let path = resolve_for_test(id, &mgr).unwrap();
+                assert_eq!(path.extension().unwrap(), format);
+                let out = image::open(path).unwrap();
+                assert_eq!(
+                    (out.width(), out.height()),
+                    if format == "ico" {
+                        (128, 128)
+                    } else {
+                        (360, 280)
+                    }
+                );
+                assert!(Path::new(&mgr.get_job(id).unwrap().request.input_path).exists());
+            }
+        })
+        .await
+        .unwrap();
     }
 
     // ═══════════════════════════════════════════
@@ -1034,6 +1114,46 @@ mod tests {
             result.unwrap_err().to_string().contains("not a file"),
             "Error should mention path is not a file"
         );
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn only_completed_folder_jobs_can_open_the_reserved_directory() {
+        use crate::core::conversion::folder::PageProducer;
+        struct Page;
+        impl PageProducer for Page {
+            fn page_count(&self) -> u32 {
+                1
+            }
+            fn render(&mut self, _: u32) -> Result<Vec<u8>, AppError> {
+                Ok(vec![1])
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let input = root.path().join("pages.pdf");
+        std::fs::write(&input, b"fixture").unwrap();
+        let mut request = make_png_request();
+        request.input_path = input.to_string_lossy().into_owned();
+        request.output_root = root.path().to_string_lossy().into_owned();
+        request.family = AssetFamily::Document;
+        let mgr = make_test_job_manager();
+        let id = mgr.submit_folder(request, |_| Ok(Box::new(Page)));
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while !mgr.get_job(&id).unwrap().status.is_terminal() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let folder = resolve_for_test(&id, &mgr).unwrap();
+        assert!(JobStatusDto::from(mgr.get_job(&id).unwrap()).output_is_folder);
+        assert_eq!(
+            folder,
+            dunce::canonicalize(root.path().join("pages")).unwrap()
+        );
+        std::fs::rename(&folder, root.path().join("moved")).unwrap();
+        std::fs::write(&folder, b"replacement").unwrap();
+        assert!(resolve_for_test(&id, &mgr).is_err());
     }
 
     #[test]

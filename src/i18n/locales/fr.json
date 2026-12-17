@@ -1,4 +1,46 @@
 {
+  "studio": {
+    "converter": "Convertisseur",
+    "formats": "Tous les formats",
+    "fit": "Ajuster",
+    "crop": "Recadrer",
+    "iconPreview": "Aperçu de l’icône",
+    "prev": "Image précédente",
+    "next": "Image suivante",
+    "zoomIn": "Agrandir",
+    "zoomOut": "Réduire",
+    "mark": "Cocher {{name}}",
+    "default": "Par défaut",
+    "selectAll": "Tout sélectionner dans la vue",
+    "assign": "Définir le format",
+    "markHint": "Cochez les fichiers pour changer leur format",
+    "custom": "Cibles personnalisées · {{total}}"
+  },
+  "wheel": {
+    "standard": "Par défaut",
+    "high": "Élevée",
+    "balanced": "Équilibrée",
+    "small": "Réduite",
+    "jpg": "Photo · sans transparence",
+    "webp": "Image web",
+    "avif": "Photo compacte",
+    "pdf": "Un PDF par image",
+    "png": "Image sans perte",
+    "dds": "Texture de jeu",
+    "delay": "Délai du sous-menu",
+    "manual": "Maintien ou clic droit",
+    "animation": "Animer la roue",
+    "hints": "★ Suggérer un format selon la source",
+    "layout": "Directions fixes · Choisir un format déjà utilisé échange les positions.",
+    "restore": "Réinitialiser",
+    "saveError": "Échec de l’enregistrement.",
+    "hover": "Survolez pour voir les options",
+    "back": "Retour",
+    "more": "Autres",
+    "hold": "Maintenir pour les options",
+    "exact": "Sans perte",
+    "clipboard": "Presse-papiers"
+  },
   "common": {
     "cancel": "Annuler",
     "download": "Télécharger",
@@ -52,6 +94,9 @@
     "convertCount_other": "Convertir {{count}} fichiers"
   },
   "option": {
+    "ico_crop": {
+      "label": "Recadrer"
+    },
     "unset": "Original",
     "quality": {
       "label": "Qualité"
@@ -372,6 +417,13 @@
     "failedBody": "Ouvrez ZeroConverter pour voir ce qui n'a pas marché et réessayer."
   },
   "native": {
+    "wheel": {
+      "title": "Roue de conversion",
+      "conflict": "Raccourci indisponible. Choisissez une autre touche.",
+      "noImage": "Copiez une image et réessayez.",
+      "noSelection": "Pointez sur un fichier local dans l’Explorateur ou sur le Bureau.",
+      "unavailable": "Impossible de convertir cette sélection."
+    },
     "tray": {
       "open": "Ouvrir ZeroConverter",
       "rename": "Convertir au renommage",
@@ -539,5 +591,29 @@
     "clear": "Effacer",
     "emptyTitle": "Aucune activité pour l'instant",
     "emptyBody": "Les conversions en arrière-plan, dossiers surveillés et erreurs s'affichent ici en entier."
+  },
+  "pdfTools": {
+    "title": "Outils PDF",
+    "images": "Images en PDF",
+    "render": "PDF en images",
+    "merge": "Fusionner des PDF",
+    "extract": "Extraire des pages",
+    "text": "Extraire le texte",
+    "compact": "Réduire la taille",
+    "unavailable": "Le lecteur PDF est indisponible. Vous pouvez créer un PDF à partir d’images.",
+    "sort": "Trier par nom",
+    "count": "Pages : {{total}}",
+    "up": "Monter {{name}}",
+    "down": "Descendre {{name}}",
+    "pages": "Pages",
+    "all": "Toutes les pages",
+    "one": "Sélectionnez un seul PDF.",
+    "beside": "Dans le dossier du premier fichier",
+    "imagesHint": "Ajoutez jusqu’à 200 images et modifiez leur ordre. Chaque image occupe une page.",
+    "renderHint": "Chaque page sélectionnée est enregistrée sous forme d’image distincte dans un nouveau dossier.",
+    "mergeHint": "Sélectionnez au moins deux PDF. Les signets, liens, formulaires et signatures risquent d’être perdus.",
+    "extractHint": "Enregistrez les pages sélectionnées (p. ex. 1,3-5) dans un seul PDF. Les signets, liens, formulaires et signatures risquent d’être perdus.",
+    "textHint": "Seul le calque de texte est extrait, sans reconnaissance de caractères (OCR).",
+    "compactHint": "La copie est enregistrée uniquement si elle est plus légère, sans convertir les pages en images. Les signatures peuvent devenir invalides."
   }
 }

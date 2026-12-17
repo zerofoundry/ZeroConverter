@@ -1,4 +1,46 @@
 {
+  "studio": {
+    "converter": "Konverter",
+    "formats": "Alle Formate",
+    "fit": "Einpassen",
+    "crop": "Zuschneiden",
+    "iconPreview": "Symbolvorschau",
+    "prev": "Vorheriges Bild",
+    "next": "Nächstes Bild",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "mark": "{{name}} markieren",
+    "default": "Standard",
+    "selectAll": "Alle sichtbaren Dateien auswählen",
+    "assign": "Format setzen",
+    "markHint": "Dateien für ein anderes Format markieren",
+    "custom": "Eigene Ziele · {{total}}"
+  },
+  "wheel": {
+    "standard": "Standard",
+    "high": "Hoch",
+    "balanced": "Ausgewogen",
+    "small": "Klein",
+    "jpg": "Foto · ohne Transparenz",
+    "webp": "Webbild",
+    "avif": "Kompaktes Foto",
+    "pdf": "Eine PDF pro Bild",
+    "png": "Verlustfreies Bild",
+    "dds": "Spieltextur",
+    "delay": "Untermenü öffnen nach",
+    "manual": "Halten oder Rechtsklick",
+    "animation": "Rad animieren",
+    "hints": "★ Format für die Quelle vorschlagen",
+    "layout": "Feste Richtungen · Ein belegtes Format tauscht die beiden Positionen.",
+    "restore": "Zurücksetzen",
+    "saveError": "Speichern fehlgeschlagen.",
+    "hover": "Für Optionen kurz verweilen",
+    "back": "Zurück",
+    "more": "Mehr",
+    "hold": "Für Optionen gedrückt halten",
+    "exact": "Verlustfrei",
+    "clipboard": "Zwischenablage"
+  },
   "common": {
     "cancel": "Abbrechen",
     "download": "Herunterladen",
@@ -50,6 +92,9 @@
     "convertCount_other": "{{count}} Dateien konvertieren"
   },
   "option": {
+    "ico_crop": {
+      "label": "Zuschneiden"
+    },
     "unset": "Original",
     "quality": {
       "label": "Qualität"
@@ -365,6 +410,13 @@
     "failedBody": "Öffne ZeroConverter, um zu sehen, was schiefgelaufen ist, und versuche es erneut."
   },
   "native": {
+    "wheel": {
+      "title": "Konvertierungsrad",
+      "conflict": "Tastenkürzel nicht verfügbar. Andere Taste wählen.",
+      "noImage": "Bild kopieren und erneut versuchen.",
+      "noSelection": "Zeige im Explorer oder auf dem Desktop auf eine lokale Datei.",
+      "unavailable": "Diese Auswahl lässt sich nicht konvertieren."
+    },
     "tray": {
       "open": "ZeroConverter öffnen",
       "rename": "Beim Umbenennen konvertieren",
@@ -530,5 +582,29 @@
     "clear": "Leeren",
     "emptyTitle": "Noch keine Aktivität",
     "emptyBody": "Hintergrundkonvertierungen, Ereignisse überwachter Ordner und Fehler erscheinen hier vollständig."
+  },
+  "pdfTools": {
+    "title": "PDF-Werkzeuge",
+    "images": "Bilder in PDF",
+    "render": "PDF in Bilder",
+    "merge": "PDFs verbinden",
+    "extract": "Seiten extrahieren",
+    "text": "Text extrahieren",
+    "compact": "PDF verkleinern",
+    "unavailable": "Der PDF-Reader ist nicht verfügbar. Du kannst weiterhin PDFs aus Bildern erstellen.",
+    "sort": "Nach Namen sortieren",
+    "count": "Seiten: {{total}}",
+    "up": "{{name}} nach oben verschieben",
+    "down": "{{name}} nach unten verschieben",
+    "pages": "Seiten",
+    "all": "Alle Seiten",
+    "one": "Wähle eine einzelne PDF-Datei aus.",
+    "beside": "Im Ordner der ersten Datei",
+    "imagesHint": "Füge bis zu 200 Bilder hinzu und lege die Reihenfolge fest. Jedes Bild erhält eine eigene Seite.",
+    "renderHint": "Jede ausgewählte Seite wird als eigenes Bild in einem neuen Ordner gespeichert.",
+    "mergeHint": "Wähle mindestens zwei PDFs aus. Lesezeichen, Links, Formulare und Signaturen können verloren gehen.",
+    "extractHint": "Speichere die ausgewählten Seiten (z. B. 1,3-5) in einer PDF-Datei. Lesezeichen, Links, Formulare und Signaturen können verloren gehen.",
+    "textHint": "Nur die Textebene wird extrahiert. Keine Texterkennung (OCR).",
+    "compactHint": "Die Seiten werden nicht gerastert. Die Kopie wird nur gespeichert, wenn sie kleiner ist. Signaturen können ungültig werden."
   }
 }

@@ -6,13 +6,17 @@ import { FormatPicker } from "../common/FormatPicker";
 import { OptionFields } from "../options/OptionFields";
 import type { DraftError, OptionValues } from "../../application/outputOptions.mjs";
 
-export interface OptionSection {
-  family: string;
-  target: string;
-  specs: OptionSpecDto[];
-}
+import { railModel, type OptionSection } from "./railModel";
+import { IconControls } from "./IconControls";
+import { useThumbnail } from "../../application/thumbnailService";
 
 interface LeftRailProps {
+  focusedTarget?: string;
+  previewPath?: string;
+  iconSize: number;
+  setIconSize: (n: number) => void;
+  overrideCount: number;
+  clearOverrides: () => void;
   onAddFiles: () => void;
   selectedCount: number;
   format: string;
@@ -20,7 +24,7 @@ interface LeftRailProps {
   availableFormats: string[];
   isProcessing: boolean;
   isMixedBatch: boolean;
-  detectedFamilies: Array<'image' | 'audio' | 'video'>;
+  detectedFamilies: Array<"image" | "audio" | "video">;
   familyFormats: Record<string, string>;
   setFamilyFormat: (family: string, fmt: string) => void;
   familyFormatOptions: Record<string, string[]>;
@@ -50,6 +54,12 @@ interface LeftRailProps {
 }
 
 export const LeftRail: React.FC<LeftRailProps> = ({
+  focusedTarget,
+  previewPath,
+  iconSize,
+  setIconSize,
+  overrideCount,
+  clearOverrides,
   onAddFiles: _onAddFiles,
   selectedCount,
   format,
@@ -82,9 +92,9 @@ export const LeftRail: React.FC<LeftRailProps> = ({
   onToggleCollapsed,
 }) => {
   const { t } = useTranslation();
-  const isIcoTarget = isMixedBatch
-    ? Object.entries(familyFormats).some(([fam, fmt]) => fam === "image" && fmt === "ico")
-    : format === "ico";
+  const isIcoTarget = optionSections.some((s) => s.target === "ico");
+  const image = useThumbnail(isIcoTarget ? previewPath : undefined);
+  const modules = railModel(optionSections, optionValues, iconSize, image);
   const imageSection = optionSections.find((section) => section.family === "image");
 
   const convertLabel = isProcessing
@@ -118,7 +128,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({
     return (
       <aside className="shell-left overflow-hidden flex flex-col items-center select-none">
         {railHeader}
-        
+
         <div className="flex-1" />
         <button
           type="button"
@@ -139,7 +149,7 @@ export const LeftRail: React.FC<LeftRailProps> = ({
       {railHeader}
 
       <div className="flex h-8 shrink-0 items-end px-4 pb-1.5">
-        <h2 className="zc-label">{t("rail.convertTo")}</h2>
+        <h2 className="zc-label">{t(overrideCount ? "studio.default" : "rail.convertTo")}</h2>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-5">
@@ -166,34 +176,70 @@ export const LeftRail: React.FC<LeftRailProps> = ({
               disabled={isProcessing}
             />
           )}
-          {isIcoTarget && (
+          {overrideCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-text-secondary">
+              {t("studio.custom", { total: overrideCount })}
+              <button className="zc-btn zc-btn-sm zc-btn-ghost" disabled={isSubmitting} onClick={clearOverrides}>
+                {t("inspector.reset")}
+              </button>
+            </div>
+          )}
+          {isIcoTarget && !imageSection?.specs.some((spec) => spec.key === "ico_crop") && (
             <p className="type-helper text-text-tertiary">{t("rail.icoLimit")}</p>
           )}
         </section>
 
-        <section className="space-y-3">
+        <section className="space-y-3 border-t border-separator pt-4">
           <h3 className="zc-label">{t("rail.options")}</h3>
 
-          {optionSections.map((section) => (
-            <div key={`${section.family}:${section.target}`} className="space-y-3">
-              {isMixedBatch && section.specs.length > 0 && (
-                <h4 className="zc-label">
-                  {t(`common.family.${section.family}`)} → {section.target.toUpperCase()}
-                </h4>
-              )}
-              <OptionFields
-                idPrefix={`opt-${section.family}`}
-                specs={section.specs}
-                values={optionValues}
-                family={section.family}
-                target={section.target}
-                onChange={(spec, value) => setOptionValue(section.family, section.target, spec, value)}
-                onDraftError={(spec, draft) => setOptionDraftError(section.family, section.target, spec, draft)}
-                drafts={optionDrafts}
-                disabled={isProcessing}
-              />
-            </div>
-          ))}
+          {modules.map((section) => {
+            const heading = section.shared
+              ? (section.family === "image" ? t("option.resize_mode.label") + " · " : "") +
+                optionSections
+                  .filter((s) => s.family === section.family && s.target !== "ico")
+                  .map((s) => s.target.toUpperCase())
+                  .join(" · ")
+              : section.target.toUpperCase();
+            const active = section.shared ? focusedTarget !== "ico" : section.target === (focusedTarget || format);
+            const content = (
+              <>
+                {section.id === "icon" ? (
+                  <IconControls
+                    model={section}
+                    disabled={isProcessing || isSubmitting}
+                    onIntent={(intent) => {
+                      if (intent.type === "size") setIconSize(intent.size);
+                      else setOptionValue(section.family, section.target, intent.spec, intent.crop);
+                    }}
+                  />
+                ) : (
+                  <OptionFields
+                    idPrefix={`opt-${section.family}-${section.target}`}
+                    specs={section.specs}
+                    values={optionValues}
+                    family={section.family}
+                    target={section.target}
+                    onChange={(spec, value) => setOptionValue(section.family, section.target, spec, value)}
+                    onDraftError={(spec, draft) =>
+                      setOptionDraftError(section.family, section.target, spec, draft)
+                    }
+                    drafts={optionDrafts}
+                    disabled={isProcessing || isSubmitting}
+                  />
+                )}
+              </>
+            );
+            if (optionSections.length === 1) return <div key={section.instanceId}>{content}</div>;
+            return (
+              <details key={section.instanceId} className="zc-option-group" open={active || optionDrafts.size > 0}>
+                <summary className="zc-label">
+                  {isMixedBatch ? t(`common.family.${section.family}`) + " · " : ""}
+                  {heading}
+                </summary>
+                <div className="mt-2 space-y-2">{content}</div>
+              </details>
+            );
+          })}
 
           <label
             className="flex cursor-pointer items-center gap-2.5 py-1"
@@ -251,7 +297,10 @@ export const LeftRail: React.FC<LeftRailProps> = ({
 
       <div className="shrink-0 space-y-2 p-4">
         {submitHint && !isProcessing && (
-          <p className={`text-[12px] leading-relaxed ${canSubmit ? "text-text-tertiary" : "text-warning"}`} role="status">
+          <p
+            className={`text-[12px] leading-relaxed ${canSubmit ? "text-text-tertiary" : "text-warning"}`}
+            role="status"
+          >
             {submitHint}
           </p>
         )}
