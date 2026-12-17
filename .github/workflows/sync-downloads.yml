@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
   pages: write
 
@@ -15,7 +16,7 @@ jobs:
   sync:
     if: github.repository == 'zerofoundry/ZeroConverter' && !github.event.release.prerelease
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,13 +26,39 @@ jobs:
           node-version: 22
       - run: node --test scripts/sync-downloads.test.mjs
       - run: node scripts/sync-downloads.mjs
-      - name: Commit verified fallback to main
+      - name: Publish the verified fallback after both required checks
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git diff --check
           if ! git diff --quiet -- docs/index.html; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -m 'docs: sync download page with latest verified release' -- docs/index.html
+            # A GITHUB_TOKEN push does not start the required checks automatically.
+            branch="downloads/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            git push origin "HEAD:refs/heads/$branch"
+            trap 'git push origin --delete "$branch"' EXIT
+            sha=$(git rev-parse HEAD)
+            workflows=(gitleaks.yml ci.yml)
+            for workflow in "${workflows[@]}"; do
+              gh workflow run "$workflow" --ref "$branch"
+            done
+            deadline=$((SECONDS + 2700))
+            for workflow in "${workflows[@]}"; do
+              result=""
+              while (( SECONDS < deadline )); do
+                result=$(gh run list --workflow "$workflow" --event workflow_dispatch \
+                  --branch "$branch" --commit "$sha" --limit 1 \
+                  --json conclusion --jq '.[0].conclusion // empty')
+                if [[ -n "$result" ]]; then break; fi
+                sleep 15
+              done
+              if [[ "$result" != success ]]; then
+                echo "::error::$workflow did not pass (${result:-timeout})."
+                exit 1
+              fi
+            done
             git push origin HEAD:main
           fi
       # GITHUB_TOKEN pushes do not trigger branch-based Pages builds.

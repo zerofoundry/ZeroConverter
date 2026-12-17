@@ -99,3 +99,7 @@ Never attach proprietary customer files, personal paths, API keys or large binar
 Upload the Windows x64 installer and CLI zip before publishing a stable GitHub release. **Sync download page** reads GitHub's latest stable release, downloads both files without running them and checks their SHA-256 digests. It updates the static fallback in `docs/index.html` on `main` and requests a Pages build. A failed verification leaves the previous fallback intact.
 
 If assets were unavailable at publication, or publication used a workflow's `GITHUB_TOKEN`, run **Actions → Sync download page → Run workflow** on `main` after the release is complete. Check the Pages deployment separately. Run the offline tests with `node --test scripts/sync-downloads.test.mjs`.
+
+## Secret scanning
+
+Gitleaks runs on pushes to any branch and on pull requests. It scans the history reachable from the checked-out commit, including merge diffs, using the repository's `.gitleaks.toml` and `.gitleaksignore`. Both Gitleaks (`scan`) and CI (`check`) are required on `main`. The download page bot runs both workflows on a temporary branch and pushes the same commit to `main` only after both pass. To reproduce locally with Gitleaks 8.30.1 and a full checkout, run `gitleaks git --redact --log-opts="HEAD --diff-merges=first-parent" .`.
