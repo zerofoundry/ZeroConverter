@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { stage } from "./fetch-pdfium.mjs";
 
 const root = process.cwd();
 const tauriDir = path.join(root, "src-tauri");
@@ -63,9 +64,13 @@ if (cliVersion !== version) {
 }
 fs.copyFileSync(cliExe, path.join(tauriDir, "cli", "zeroconverter.exe"));
 
+// The PDF reader sits next to the app, where it is looked for and checked
+// before loading. Contributor builds work without it (PDF reading stays off).
+await stage();
+
 // Release builds sign the update; contributor builds skip it (no key needed).
 const releaseConf = path.join(os.tmpdir(), "zeroconverter.release.conf.json");
-fs.writeFileSync(releaseConf, JSON.stringify({ bundle: { createUpdaterArtifacts: true } }));
+fs.writeFileSync(releaseConf, JSON.stringify({ bundle: { createUpdaterArtifacts: true, resources: { "pdfium/pdfium.dll": "pdfium.dll" } } }));
 const tauri = path.join(root, "node_modules", "@tauri-apps", "cli", "tauri.js");
 execFileSync(process.execPath, [tauri, "build", "--config", releaseConf], {
   stdio: "inherit",

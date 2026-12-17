@@ -29,6 +29,27 @@ fn invalid_requests_never_enter_pdfium() {
     }
 }
 
+#[test]
+fn bytes_behind_the_end_marker_are_accepted_but_a_cut_file_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("mailed.pdf");
+    let whole = fixture();
+    for tail in [
+        &b""[..],
+        b"\r\n\0\0\0\0",
+        b"\n<!-- scanned by gateway -->\n",
+    ] {
+        std::fs::write(&file, [whole.as_slice(), tail].concat()).unwrap();
+        assert!(read_input(&file).is_ok());
+    }
+    let mut far = whole.clone();
+    far.resize(whole.len() + 2048, b'x');
+    for bytes in [&whole[..whole.len() - 6], &far] {
+        std::fs::write(&file, bytes).unwrap();
+        assert!(matches!(read_input(&file), Err(AppError::Probe(_))));
+    }
+}
+
 fn fixture() -> Vec<u8> {
     use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str};
     let mut pdf = Pdf::new();

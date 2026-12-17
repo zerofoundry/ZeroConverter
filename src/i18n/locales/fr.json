@@ -39,7 +39,13 @@
     "more": "Autres",
     "hold": "Maintenir pour les options",
     "exact": "Sans perte",
-    "clipboard": "Presse-papiers"
+    "clipboard": "Presse-papiers",
+    "enabled": "Ouvrir la roue avec un raccourci",
+    "enabledHint": "Pointez un fichier dans l’Explorateur ou sur le bureau et appuyez sur les touches.",
+    "filesKey": "Fichier sous le pointeur",
+    "clipboardKey": "Image du presse-papiers",
+    "press": "Appuyez sur les touches",
+    "pressHint": "Utilisez Ctrl ou Alt avec une lettre, un chiffre ou une touche de fonction. Échap annule."
   },
   "common": {
     "cancel": "Annuler",

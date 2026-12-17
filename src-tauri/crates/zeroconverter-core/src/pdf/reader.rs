@@ -39,12 +39,24 @@ pub(super) fn read_input(input: &Path) -> Result<Vec<u8>, AppError> {
             "The PDF changed while it was being read. Try again.".into(),
         ));
     }
-    if !data.starts_with(b"%PDF-") || !data.trim_ascii_end().ends_with(b"%%EOF") {
+    if !data.starts_with(b"%PDF-") || !has_end_marker(&data) {
         return Err(AppError::Probe(
             "Invalid or incomplete PDF. Choose a complete PDF file.".into(),
         ));
     }
     Ok(data)
+}
+
+/// Downloads, mail gateways and disk tools often leave bytes behind the end
+/// marker: any amount of blank padding, or a short note. Readers look for the
+/// marker in the last kilobyte, so do the same once the padding is gone. A
+/// file that was cut off has no marker there and is still refused.
+fn has_end_marker(data: &[u8]) -> bool {
+    let blank = |b: &u8| b.is_ascii_whitespace() || *b == 0;
+    let end = data.iter().rposition(|b| !blank(b)).map_or(0, |i| i + 1);
+    data[end.saturating_sub(1024)..end]
+        .windows(5)
+        .any(|w| w == b"%%EOF")
 }
 
 fn allocation() -> AppError {

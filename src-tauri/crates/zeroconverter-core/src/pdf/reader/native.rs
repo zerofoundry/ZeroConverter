@@ -11,8 +11,10 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
-const HASH: &str = "d26bb8e18e1fb9e59dada87c14e42f157f77813618bb327bead099271bf51f86";
-const DLL_BYTES: u64 = 7_276_336;
+// The file as published in pypdfium2 5.13.0 (bblanchon/pdfium-binaries, no V8).
+// scripts/fetch-pdfium.mjs stages the same bytes. Keep the two in step.
+const HASH: &str = "fb898a1f5ace57805834f390407500bdb6ef93eff326a252ad334a8aae809d8e";
+const DLL_BYTES: u64 = 7_260_672;
 static ENGINE: Mutex<()> = Mutex::new(());
 // Reject same-worker recursion instead of waiting for our own session to end.
 thread_local! { static ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }

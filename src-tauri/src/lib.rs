@@ -149,6 +149,8 @@ pub fn run() {
             let from_menu = crate::context_menu::convert_request(&args);
             crate::tray::create(&handle)?;
             crate::receipt::init(&handle)?;
+            #[cfg(windows)]
+            crate::wheel::start(&handle, &settings);
             // Launched by Windows at sign-in, or by the right-click menu: stay
             // in the tray.
             if let Some((target, file)) = from_menu {
@@ -194,6 +196,9 @@ pub fn run() {
             api::pdf_commands::pdf_capabilities,
             api::pdf_commands::pdf_inspect,
             api::pdf_commands::pdf_submit,
+            api::wheel_commands::wheel_status,
+            api::wheel_commands::wheel_configure,
+            api::wheel_commands::wheel_suspend,
             api::wheel_commands::wheel_source,
             api::wheel_commands::wheel_submit,
             api::bridge::get_app_capabilities,

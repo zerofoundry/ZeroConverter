@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- **Conversion wheel.** Point at a file in Explorer or on the desktop and press **Alt+Q**: a wheel of formats opens at the pointer. Click a format, or drag towards it and let go. Pause on a format for its quality choices and pull back to return. If the file is part of a selection, the whole selection is converted. Originals always stay and nothing is overwritten.
+- **Convert from the clipboard.** Copy an image or take a screenshot, press **Alt+V**, choose a format and where to save it. The clipboard is not changed.
+- Settings › Conversion wheel turns the shortcuts on or off and changes the keys, the five fixed directions, the pause before a submenu opens and the animation. Away from Explorer and the desktop, the keys still reach the program in front.
+- **PDF tools**, in their own workspace under the queue and in the wheel: PDF pages to PNG, JPG or WebP, several images to one PDF in the order you choose, merge PDFs, extract pages, extract text, and reduce the file size without turning pages into pictures. Everything runs on your PC. The installer now carries the PDFium library for reading.
+- Each file in the queue can have its own target format. Tick several files to change them together.
+- Click the preview to open a viewer with zoom and arrow keys.
+- ICO output has size, fit and crop choices. Pictures larger than 256 px are fitted instead of refused, and the icon size no longer affects other pictures in the same batch.
+
 ## 0.2.5
 
 ### Added

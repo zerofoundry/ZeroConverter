@@ -1,7 +1,100 @@
-//! A wheel may only consume the snapshot captured for its own window.
+//! The wheel's shortcuts, and the snapshot each wheel window may consume.
 use super::dto::BatchSubmissionRequestDto;
 use crate::AppState;
-use tauri::{State, WebviewWindow};
+use tauri::{AppHandle, State, WebviewWindow};
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct WheelShortcutsDto {
+    pub enabled: bool,
+    pub files: String,
+    pub clipboard: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct WheelStatusDto {
+    #[serde(flatten)]
+    pub shortcuts: WheelShortcutsDto,
+    pub files_ok: bool,
+    pub clipboard_ok: bool,
+}
+
+#[cfg(windows)]
+fn status(app: &AppHandle, held: [bool; 2]) -> WheelStatusDto {
+    let s = crate::settings::load(app);
+    WheelStatusDto {
+        shortcuts: WheelShortcutsDto {
+            enabled: s.wheel,
+            files: s.wheel_files,
+            clipboard: s.wheel_clipboard,
+        },
+        files_ok: held[0],
+        clipboard_ok: held[1],
+    }
+}
+
+// These wait for the wheel thread, so they run off the main thread.
+#[tauri::command]
+pub async fn wheel_status(app: AppHandle) -> Result<WheelStatusDto, String> {
+    #[cfg(windows)]
+    {
+        tokio::task::spawn_blocking(move || status(&app, crate::wheel::reload()))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("unsupported".into())
+    }
+}
+
+#[tauri::command]
+pub async fn wheel_configure(
+    app: AppHandle,
+    shortcuts: WheelShortcutsDto,
+) -> Result<WheelStatusDto, String> {
+    #[cfg(windows)]
+    {
+        let invalid = [&shortcuts.files, &shortcuts.clipboard]
+            .into_iter()
+            .any(|keys| crate::wheel::parse(keys).is_none());
+        if invalid || shortcuts.files == shortcuts.clipboard {
+            return Err(crate::i18n::tr("wheel.conflict", &[]));
+        }
+        tokio::task::spawn_blocking(move || {
+            crate::settings::save(&app, |s| {
+                s.wheel = shortcuts.enabled;
+                s.wheel_files = shortcuts.files;
+                s.wheel_clipboard = shortcuts.clipboard;
+            })?;
+            let held = crate::wheel::apply(&crate::settings::load(&app));
+            crate::tray::refresh(&app);
+            Ok(status(&app, held))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, shortcuts);
+        Err("unsupported".into())
+    }
+}
+
+#[tauri::command]
+pub async fn wheel_suspend(suspended: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        tokio::task::spawn_blocking(move || crate::wheel::suspend(suspended))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = suspended;
+        Err("unsupported".into())
+    }
+}
 
 #[tauri::command]
 pub fn wheel_source(window: WebviewWindow) -> Result<(Vec<String>, bool, [f64; 2]), String> {

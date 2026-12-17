@@ -33,18 +33,17 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let sep1 = PredefinedMenuItem::separator(app)?;
     #[cfg(windows)]
     let wheel = {
-        let [files, clipboard] = crate::wheel::shortcuts();
+        let saved = crate::settings::load(app);
         CheckMenuItem::with_id(
             app,
             "wheel",
             format!(
-                "{} (Ctrl+Shift+{} / {})",
+                "{} ({})",
                 crate::i18n::tr("wheel.title", &[]),
-                files,
-                clipboard
+                saved.wheel_files
             ),
             true,
-            crate::wheel::enabled(),
+            saved.wheel,
             None::<&str>,
         )?
     };

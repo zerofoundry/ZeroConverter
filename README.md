@@ -12,6 +12,8 @@ As a kid I renamed a video to `.mp3` and waited for it to become a song. ZeroCon
 - **Rename to convert:** `photo.png` → `photo.webp`, `texture.png` → `texture.dds`, `song.wav` → `song.mp3`.
 - **Whole folders:** rename a folder to `Album.jpg` and every file inside is converted. The folder keeps its name.
 - **Auto-convert folders:** rename a folder to `Inbox.webp!` (or add one in Settings › Auto-convert) and every compatible file copied, moved or saved into it converts automatically.
+- **Conversion wheel:** point at a file in Explorer or on the desktop, press `Alt+Q` and pick a format. `Alt+V` does the same for an image on the clipboard.
+- **PDF tools:** pages to images, images to one PDF, merge, extract pages or text, reduce the size.
 - **Little extras in the name:** `photo.jpg@1080` resizes, `photo.webp&` keeps the original (or sends it to the Recycle Bin when **Keep the original file** is on in Settings), `photo.webp+` asks for quality first.
 - **An app window too:** drop in a pile of files, pick a format, watch the queue.
 - **Private:** no account, no uploads, no telemetry.
@@ -57,6 +59,20 @@ The interface comes in 12 languages: English, Türkçe, Deutsch, Español, Fran�
 
 Known limits: Windows only; animated GIF converts to video containers (still-image targets take static GIFs); EXR/HDR written to 8/16-bit formats is clamped to 0–1 (no tone mapping); multi-layer PSD is read as its flattened composite (transparent only when the file marks its extra channel as the composite's transparency; a saved selection is ignored); DDS reads the top level of a 2D texture (smaller mip levels are not kept; no arrays, volumes or cube maps) and can write a full mip chain; KTX2 reads only a single-level 2D RGBA8 file; HEIC/HEIF reads the main still image (no bursts, Live Photo video or depth maps), and HDR photos (PQ/HLG) are refused rather than converted with wrong colors.
 
+### PDF
+
+Open **PDF tools** under the queue, drop a PDF on the window, or open the conversion wheel over a PDF.
+
+| Tool | Result |
+|---|---|
+| PDF to images | One PNG, JPG or WebP per page, in a new folder, at 1 to 600 DPI |
+| Images to PDF | Up to 200 images as one PDF, one page each, in your order |
+| Merge PDFs, extract pages | A new PDF. Text stays text. Bookmarks, links, forms and signatures may be lost |
+| Extract text | A TXT file from the text layer. Scanned pages need OCR, which is not included |
+| Reduce file size | A rewritten copy, kept only when it is smaller |
+
+PDFs up to 256 MiB are read with [PDFium](https://pdfium.googlesource.com/pdfium/), which the installer carries. Password-protected files are refused. The command line and rename-to-convert do not read PDFs yet.
+
 ### Video
 
 Video is about **not re-encoding**. Changing the container (MP4 ↔ MKV ↔ MOV, and WebM when the streams allow) copies the streams (`-c copy`), so it takes seconds, not minutes, and loses nothing; only streams the target container cannot hold are re-encoded. Re-encodes: MP4/MOV/MKV with H.264 + AAC, WebM with VP9 + Opus, GIF (two-pass palette), and audio extraction. Video makes no speed claim; FFmpeg does the work.
@@ -64,6 +80,17 @@ Video is about **not re-encoding**. Changing the container (MP4 ↔ MKV ↔ MOV,
 FFmpeg is **not in the installer**. The first time you convert a video, ZeroConverter asks, then downloads one pinned **LGPL** Windows build from GitHub (FFmpeg-Builds, formerly BtbN/FFmpeg-Builds), checks it against a pinned SHA-256 and keeps it in the app data folder. FFmpeg-Builds removes old builds after a while; when the pinned one is gone, the app downloads the project's current LGPL 8.1 build instead and checks it against the SHA-256 published with it. An `ffmpeg` and `ffprobe` already on `PATH` are used instead if no downloaded copy exists. Apart from that and the update check, nothing in the app touches the network. Renaming a video's extension in Explorer converts it too (rename-to-convert); if FFmpeg has not been downloaded yet, the rename is reverted with a notice.
 
 **H.264 without x264.** The build is LGPL, so it has no x264/x265. H.264 is encoded with whichever of NVENC, Intel QSV, AMD AMF, Windows Media Foundation (`h264_mf`) or OpenH264 the machine has, tried in that order. WebM uses libvpx-vp9. HEVC/H.264/AAC copied between containers are never re-encoded at all. Licensing details and the route table: [docs/VIDEO.md](docs/VIDEO.md).
+
+## Conversion wheel
+
+While ZeroConverter runs, also in the tray, point at a file in Explorer or on the desktop and press `Alt+Q`.
+
+- **Choose:** click a format, or drag towards it and let go. Once you know the direction you no longer need to look.
+- **More options:** pause on a format, hold it or right-click it. The submenu opens at the pointer. Pull back the way you came to return, or click the middle for the default.
+- **Several files:** point at one of the selected files and the whole selection is converted. Any other file is converted on its own.
+- **Clipboard:** `Alt+V` converts a copied image or a screenshot and asks where to save it.
+
+Originals stay and existing files are never replaced. Files on network drives are not supported by the wheel. Change the keys and directions, or turn it off, in Settings › Conversion wheel.
 
 ## Rename to convert
 

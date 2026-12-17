@@ -39,7 +39,13 @@
     "more": "기타",
     "hold": "길게 눌러 옵션 보기",
     "exact": "무손실",
-    "clipboard": "클립보드"
+    "clipboard": "클립보드",
+    "enabled": "단축키로 휠 열기",
+    "enabledHint": "탐색기나 바탕 화면에서 파일을 가리키고 키를 누르세요.",
+    "filesKey": "포인터 아래의 파일",
+    "clipboardKey": "클립보드의 이미지",
+    "press": "키를 누르세요",
+    "pressHint": "Ctrl 또는 Alt와 문자, 숫자 또는 기능 키를 함께 사용하세요. Esc를 누르면 취소됩니다."
   },
   "common": {
     "cancel": "취소",

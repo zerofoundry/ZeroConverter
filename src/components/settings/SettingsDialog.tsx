@@ -122,7 +122,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, v
             className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-8 pb-8 pt-1.5"
           >
             {section === "general" && <GeneralSection />}
-            {section === "wheel" && <WheelSettings />}
+            {section === "wheel" && <WheelSettings Row={Row} Switch={Switch} />}
             {section === "autoConvert" && (
               <AutoConvertSection
                 open={open}

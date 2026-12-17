@@ -39,7 +39,13 @@
     "more": "Mais",
     "hold": "Segure para ver opções",
     "exact": "Sem perdas",
-    "clipboard": "Área de transferência"
+    "clipboard": "Área de transferência",
+    "enabled": "Abrir a roda com um atalho",
+    "enabledHint": "Aponte para um arquivo no Explorador ou na área de trabalho e pressione as teclas.",
+    "filesKey": "Arquivo sob o ponteiro",
+    "clipboardKey": "Imagem da área de transferência",
+    "press": "Pressione as teclas",
+    "pressHint": "Use Ctrl ou Alt com uma letra, um número ou uma tecla de função. Esc cancela."
   },
   "common": {
     "cancel": "Cancelar",

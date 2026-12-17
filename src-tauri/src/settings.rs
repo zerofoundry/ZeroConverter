@@ -69,6 +69,12 @@ pub struct Settings {
     pub watch_folders: Vec<WatchFolderRule>,
     /// "Convert with ZeroConverter" in Explorer's right-click menu.
     pub context_menu: bool,
+    /// The conversion wheel's global shortcuts are registered.
+    pub wheel: bool,
+    /// "Alt+Q": opens the wheel for the file under the pointer.
+    pub wheel_files: String,
+    /// "Alt+V": opens the wheel for the image on the clipboard.
+    pub wheel_clipboard: String,
     /// The "still running in the tray" hint was shown once.
     pub tray_hint_shown: bool,
     /// Desktop notification cards.
@@ -94,6 +100,9 @@ impl Default for Settings {
             folder_badges: true,
             watch_folders: Vec::new(),
             context_menu: true,
+            wheel: true,
+            wheel_files: "Alt+Q".into(),
+            wheel_clipboard: "Alt+V".into(),
             tray_hint_shown: false,
             notify: true,
             notify_sound: true,
@@ -150,7 +159,7 @@ fn parse(bytes: Option<&[u8]>) -> Settings {
 }
 
 /// Everything that acts on its own starts off: rename-to-convert, the
-/// right-click menu and the update check. The user turns back on what they
+/// right-click menu, the wheel's shortcuts and the update check. The user turns back on what they
 /// want; a choice they made is never undone by a damaged file.
 fn safe_defaults() -> Settings {
     Settings {
@@ -159,6 +168,7 @@ fn safe_defaults() -> Settings {
         folder_badges: false,
         watch_folders: Vec::new(),
         context_menu: false,
+        wheel: false,
         auto_update: false,
         ..Settings::default()
     }
@@ -244,6 +254,7 @@ mod tests {
                 && !damaged.folder_badges
                 && damaged.watch_folders.is_empty()
                 && !damaged.context_menu
+                && !damaged.wheel
                 && !damaged.auto_update
                 && !damaged.keep_original
         );

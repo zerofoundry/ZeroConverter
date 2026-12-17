@@ -23,6 +23,15 @@ This is the project's engineering reading of the license, not legal advice. Re-c
 - Because FFmpeg is neither linked nor shipped, LGPL obligations for it rest with the party that distributes it (FFmpeg-Builds, downloading on the user's request). Re-check this if the project ever bundles or mirrors the binary. H.264, HEVC (including HEIC) and AAC are patent-encumbered formats; see [docs/VIDEO.md](docs/VIDEO.md).
 - New Rust crates for this feature: `ureq` (HTTP client, MIT OR Apache-2.0, Windows TLS via the OS) and `zip` (MIT) with its `flate2` backend; both are used only by the one-time FFmpeg download.
 
+## PDF reading: PDFium, included in the installer
+
+ZeroConverter reads, merges and splits PDFs with **PDFium 153.0.7999.0** (`pdfium.dll`, Windows x64, built without V8 and XFA), loaded as a separate library.
+
+- **Source of the binary.** The unmodified file from the [`pypdfium2` 5.13.0](https://pypi.org/project/pypdfium2/5.13.0/) Windows package, which takes it from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries). `scripts/fetch-pdfium.mjs` pins both the package and the library by SHA-256, and the app checks the library again before loading it. The file is not committed to this repository.
+- **Licenses.** PDFium is BSD-3-Clause and Apache-2.0. The libraries inside it (AGG, FreeType, ICU, Little CMS, libjpeg-turbo, OpenJPEG, libpng, libtiff, zlib, Abseil, fast_float, simdutf, LLVM libc) are permissive. Their texts are in [`licenses/pdfium`](licenses/pdfium) and installed as `licenses/pdfium`. This software is based in part on the work of the Independent JPEG Group. Portions of this software are copyright The FreeType Project (www.freetype.org). All rights reserved.
+- **Optional.** Without the file the app still runs and still creates PDFs from images. Reading PDFs is then switched off.
+- New Rust crate for this feature: `libloading 0.7.4` (ISC).
+
 ## HEIC/HEIF decoding: `heic-rs` (MIT OR Apache-2.0), built into the app
 
 ZeroConverter reads `.heic`, `.heif`, and `.hif` still images with [`heic-rs`](https://github.com/tbraun96/heic-rs) (`0.1.5`, `MIT OR Apache-2.0`, [crates.io](https://crates.io/crates/heic-rs)), a pure-Rust HEVC/HEIF decoder.

@@ -39,7 +39,13 @@
     "more": "Mehr",
     "hold": "Für Optionen gedrückt halten",
     "exact": "Verlustfrei",
-    "clipboard": "Zwischenablage"
+    "clipboard": "Zwischenablage",
+    "enabled": "Rad per Tastenkürzel öffnen",
+    "enabledHint": "Im Explorer oder auf dem Desktop auf eine Datei zeigen und die Tasten drücken.",
+    "filesKey": "Datei unter dem Mauszeiger",
+    "clipboardKey": "Bild in der Zwischenablage",
+    "press": "Tasten drücken",
+    "pressHint": "Strg oder Alt mit einem Buchstaben, einer Ziffer oder einer Funktionstaste. Esc bricht ab."
   },
   "common": {
     "cancel": "Abbrechen",

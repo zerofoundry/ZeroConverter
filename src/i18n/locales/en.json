@@ -39,7 +39,13 @@
     "more": "More",
     "hold": "Hold for options",
     "exact": "Lossless",
-    "clipboard": "Clipboard"
+    "clipboard": "Clipboard",
+    "enabled": "Open the wheel with a shortcut",
+    "enabledHint": "Point at a file in Explorer or on the desktop and press the keys.",
+    "filesKey": "File under the pointer",
+    "clipboardKey": "Image on the clipboard",
+    "press": "Press the keys",
+    "pressHint": "Use Ctrl or Alt with a letter, number or function key. Esc cancels."
   },
   "common": {
     "cancel": "Cancel",

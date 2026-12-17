@@ -1,11 +1,29 @@
-//! Windows wheel preview. No hooks or clipboard monitoring. Both shortcuts
-//! are opt-in until the Explorer tab tests are complete.
-use crate::{receipt, wheel_clipboard, wheel_selection};
-use std::{path::PathBuf, sync::Mutex};
+//! The conversion wheel's two global shortcuts and its window. No mouse hook
+//! and no clipboard monitoring. Keys pressed away from Explorer and the
+//! desktop are handed on to the program in front.
+use crate::{receipt, settings, wheel_clipboard, wheel_selection};
+use std::{
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        mpsc, Mutex,
+    },
+    time::{Duration, Instant},
+};
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
-use windows_sys::Win32::UI::{
-    Input::KeyboardAndMouse::{RegisterHotKey, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT},
-    WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY},
+use windows_sys::Win32::{
+    System::{SystemInformation::GetTickCount64, Threading::GetCurrentThreadId},
+    UI::{
+        Input::KeyboardAndMouse::{
+            GetAsyncKeyState, RegisterHotKey, SendInput, UnregisterHotKey, INPUT, INPUT_0,
+            INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
+            MOD_SHIFT, VK_CONTROL, VK_F1, VK_F4, VK_MENU, VK_SHIFT,
+        },
+        WindowsAndMessaging::{
+            DispatchMessageW, GetMessageW, PeekMessageW, PostThreadMessageW, TranslateMessage, MSG,
+            PM_NOREMOVE, WM_APP, WM_HOTKEY,
+        },
+    },
 };
 
 pub(crate) struct Session {
@@ -35,133 +53,304 @@ fn warning(app: &AppHandle, key: &str) {
     );
 }
 
-fn key(s: &str) -> Option<u32> {
-    match s.as_bytes() {
-        [k] if k.is_ascii_alphabetic() => Some(k.to_ascii_uppercase() as u32),
-        _ => None,
-    }
+/// One global key combination, as `RegisterHotKey` takes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shortcut {
+    modifiers: u32,
+    key: u16,
 }
 
-use std::sync::atomic::{AtomicU32, Ordering};
-use windows_sys::Win32::{
-    System::{SystemInformation::GetTickCount64, Threading::GetCurrentThreadId},
-    UI::{
-        Input::KeyboardAndMouse::UnregisterHotKey,
-        WindowsAndMessaging::{PostThreadMessageW, WM_QUIT},
-    },
-};
+/// Reads "Ctrl+Alt+Shift+Q". Ctrl or Alt is required, except for function
+/// keys: a bare letter would stop the user from typing it anywhere.
+pub(crate) fn parse(text: &str) -> Option<Shortcut> {
+    let mut parts: Vec<&str> = text.split('+').map(str::trim).collect();
+    let name = parts.pop()?;
+    let mut modifiers = 0;
+    for part in parts {
+        let flag = match part {
+            "Ctrl" => MOD_CONTROL,
+            "Alt" => MOD_ALT,
+            "Shift" => MOD_SHIFT,
+            _ => return None,
+        };
+        if modifiers & flag != 0 {
+            return None;
+        }
+        modifiers |= flag;
+    }
+    let function = name
+        .strip_prefix('F')
+        .and_then(|n| n.parse::<u16>().ok())
+        .filter(|n| (1..=12).contains(n));
+    let key = match (name.as_bytes(), function) {
+        (_, Some(n)) => VK_F1 + n - 1,
+        ([c], None) if c.is_ascii_uppercase() || c.is_ascii_digit() => u16::from(*c),
+        _ => return None,
+    };
+    // Alt+F4 closes windows.
+    let reserved = key == VK_F4 && modifiers & MOD_ALT != 0;
+    let typing = function.is_none() && modifiers & (MOD_CONTROL | MOD_ALT) == 0;
+    (!reserved && !typing).then_some(Shortcut { modifiers, key })
+}
 
-// Session-only preview. Registration belongs to the message-loop thread.
-const STARTING: u32 = u32::MAX;
+/// What the settings ask for: files first, then the clipboard.
+type Wanted = [Option<Shortcut>; 2];
+
+const RELOAD: u32 = WM_APP + 0x5A;
+const REPLY_WAIT: Duration = Duration::from_secs(2);
 static THREAD: AtomicU32 = AtomicU32::new(0);
+static WANTED: Mutex<Wanted> = Mutex::new([None; 2]);
+static SUSPENDED: Mutex<bool> = Mutex::new(false);
+static REPLIES: Mutex<Vec<mpsc::Sender<[bool; 2]>>> = Mutex::new(Vec::new());
 
-pub(crate) fn enabled() -> bool {
-    THREAD.load(Ordering::Acquire) != 0
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub(crate) fn shortcuts() -> [String; 2] {
-    [("ZC_WHEEL_KEY", "Q"), ("ZC_CLIPBOARD_KEY", "J")].map(|(var, default)| {
-        let value = std::env::var(var).unwrap_or_default();
-        if key(&value).is_some() {
-            value.to_ascii_uppercase()
-        } else {
-            default.to_owned()
-        }
-    })
+fn wanted(s: &settings::Settings) -> Wanted {
+    if s.wheel {
+        [parse(&s.wheel_files), parse(&s.wheel_clipboard)]
+    } else {
+        [None; 2]
+    }
 }
 
+/// Starts the one thread that owns both registrations and their messages.
+pub(crate) fn start(app: &AppHandle, settings: &settings::Settings) {
+    *locked(&WANTED) = wanted(settings);
+    let handle = app.clone();
+    let started = std::thread::Builder::new()
+        .name("zc-wheel".into())
+        .spawn(move || listen(&handle));
+    if started.is_err() {
+        warning(app, "wheel.conflict");
+    }
+}
+
+/// Registers what the settings now say and tells which keys are held.
+/// Waits for the wheel thread: never call it on the main thread.
+pub(crate) fn apply(settings: &settings::Settings) -> [bool; 2] {
+    // Saving ends a recording, whichever of the two calls arrives first.
+    *locked(&SUSPENDED) = false;
+    *locked(&WANTED) = wanted(settings);
+    reload()
+}
+
+/// Lets go of both keys while the settings page records new ones.
+pub(crate) fn suspend(suspended: bool) {
+    *locked(&SUSPENDED) = suspended;
+    reload();
+}
+
+/// Asks the wheel thread to register again and waits for what it now holds.
+pub(crate) fn reload() -> [bool; 2] {
+    let thread = THREAD.load(Ordering::Acquire);
+    if thread == 0 {
+        return [false; 2];
+    }
+    let (reply, held) = mpsc::channel();
+    locked(&REPLIES).push(reply);
+    // SAFETY: a posted thread message carries no pointers.
+    unsafe { PostThreadMessageW(thread, RELOAD, 0, 0) };
+    held.recv_timeout(REPLY_WAIT).unwrap_or([false; 2])
+}
+
+/// Flips the tray's switch and keeps the choice.
 pub(crate) fn toggle(app: &AppHandle) {
-    match THREAD.compare_exchange(0, STARTING, Ordering::AcqRel, Ordering::Acquire) {
-        Ok(_) => {
-            let handle = app.clone();
-            if std::thread::Builder::new()
-                .name("zc-wheel".into())
-                .spawn(move || {
-                    if !listen(&handle) {
-                        warning(&handle, "wheel.conflict")
-                    }
-                    THREAD.store(0, Ordering::Release);
-                    crate::tray::refresh(&handle);
-                })
-                .is_err()
-            {
-                THREAD.store(0, Ordering::Release);
-                warning(app, "wheel.conflict");
-                crate::tray::refresh(app);
-            }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = settings::save(&app, |s| s.wheel = !s.wheel) {
+            eprintln!("{e}");
         }
-        Err(id) if id != STARTING => {
-            // SAFETY: the registered listener owns this message queue.
-            unsafe {
-                PostThreadMessageW(id, WM_QUIT, 0, 0);
-            }
+        let now = settings::load(&app);
+        let held = apply(&now);
+        if now.wheel && !held[0] {
+            warning(&app, "wheel.conflict");
         }
-        _ => {}
+        crate::tray::refresh(&app);
+    });
+}
+
+/// Registrations of the calling thread. Dropping them frees the keys.
+struct Keys([Option<Shortcut>; 2]);
+
+impl Keys {
+    /// Each key stands alone: one taken by another program leaves the other.
+    fn register(wanted: Wanted) -> Self {
+        let mut held = [None; 2];
+        for (i, slot) in wanted.into_iter().enumerate() {
+            held[i] = slot.filter(|s| hold(i, *s));
+        }
+        Self(held)
     }
 }
 
-fn listen(handle: &AppHandle) -> bool {
-    // SAFETY: null HWND targets this thread, all registrations are removed
-    // here, including partial success if the other shortcut was taken.
+impl Drop for Keys {
+    fn drop(&mut self) {
+        for (i, slot) in self.0.iter().enumerate() {
+            if slot.is_some() {
+                free(i);
+            }
+        }
+    }
+}
+
+fn hold(index: usize, s: Shortcut) -> bool {
+    // SAFETY: a null window binds the key to this thread's message queue.
     unsafe {
-        let mut msg: MSG = std::mem::zeroed();
-        for (i, value) in shortcuts().iter().enumerate() {
-            if RegisterHotKey(
-                std::ptr::null_mut(),
-                i as i32 + 1,
-                MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
-                value.as_bytes()[0] as u32,
-            ) == 0
-            {
-                if i == 1 {
-                    UnregisterHotKey(std::ptr::null_mut(), 1);
-                }
-                return false;
-            }
-        }
-        // PeekMessage creates the thread queue before publishing its ID.
-        windows_sys::Win32::UI::WindowsAndMessaging::PeekMessageW(
-            &mut msg,
+        RegisterHotKey(
             std::ptr::null_mut(),
-            0,
-            0,
-            0,
-        );
-        THREAD.store(GetCurrentThreadId(), Ordering::Release);
-        crate::tray::refresh(handle);
-        while GetMessageW(&mut msg, std::ptr::null_mut(), WM_HOTKEY, WM_HOTKEY) > 0 {
-            if (GetTickCount64() as u32).wrapping_sub(msg.time) > 250 {
-                continue;
-            }
-            if let Err(code) = open(handle, msg.wParam == 2) {
-                warning(handle, code)
-            }
-        }
-        for id in 1..=2 {
-            UnregisterHotKey(std::ptr::null_mut(), id);
-        }
+            index as i32 + 1,
+            s.modifiers | MOD_NOREPEAT,
+            u32::from(s.key),
+        ) != 0
     }
-    true
 }
 
-fn open(app: &AppHandle, clipboard: bool) -> Result<(), &'static str> {
+fn free(index: usize) {
+    // SAFETY: registered by this thread with the same id.
+    unsafe { UnregisterHotKey(std::ptr::null_mut(), index as i32 + 1) };
+}
+
+fn current() -> Keys {
+    let off = *locked(&SUSPENDED);
+    Keys::register(if off { [None; 2] } else { *locked(&WANTED) })
+}
+
+fn listen(app: &AppHandle) {
+    // SAFETY: MSG is plain data. PeekMessage creates this thread's queue
+    // before its id is published.
+    let mut msg: MSG = unsafe { std::mem::zeroed() };
+    unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE) };
+    THREAD.store(
+        // SAFETY: no arguments, no failure.
+        unsafe { GetCurrentThreadId() },
+        Ordering::Release,
+    );
+    let mut keys = current();
+    let mut passed_on: Option<Instant> = None;
+    // SAFETY: the loop owns the queue. Other messages belong to the COM
+    // apartment that a selection capture opens on this thread.
+    while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
+        match msg.message {
+            RELOAD => {
+                drop(keys);
+                keys = current();
+                let held = keys.0.map(|k| k.is_some());
+                for reply in locked(&REPLIES).drain(..) {
+                    let _ = reply.send(held);
+                }
+            }
+            WM_HOTKEY => {
+                // A press that waited behind a slow capture is stale.
+                let age = (unsafe { GetTickCount64() } as u32).wrapping_sub(msg.time);
+                // A key that was just handed on must not come back here.
+                let echo = passed_on.is_some_and(|at| at.elapsed() < Duration::from_millis(150));
+                let index = usize::from(msg.wParam == 2);
+                if age > 250 || echo {
+                    continue;
+                }
+                match open(app, index == 1) {
+                    Ok(()) => {}
+                    Err(Refused::Elsewhere) => {
+                        if let Some(shortcut) = keys.0[index] {
+                            pass_on(index, shortcut);
+                            passed_on = Some(Instant::now());
+                        }
+                    }
+                    Err(Refused::Because(code)) => warning(app, code),
+                }
+            }
+            _ => unsafe {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            },
+        }
+    }
+}
+
+/// The program in front gets the keys it would have had without the wheel.
+fn pass_on(index: usize, s: Shortcut) {
+    let held = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) } < 0;
+    let still_down = [
+        (MOD_CONTROL, VK_CONTROL),
+        (MOD_ALT, VK_MENU),
+        (MOD_SHIFT, VK_SHIFT),
+    ]
+    .into_iter()
+    .all(|(flag, key)| (s.modifiers & flag != 0) == held(key));
+    // Without its modifiers the key alone would type a letter.
+    if !still_down {
+        return;
+    }
+    let event = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: s.key,
+                wScan: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let events = [event(0), event(KEYEVENTF_KEYUP)];
+    free(index);
+    // SAFETY: the array outlives the call and the size is that of INPUT.
+    unsafe {
+        SendInput(
+            events.len() as u32,
+            events.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        )
+    };
+    // The input is delivered asynchronously. Registering at once would only
+    // catch it again.
+    std::thread::sleep(Duration::from_millis(40));
+    hold(index, s);
+}
+
+/// Why no wheel opened.
+enum Refused {
+    /// The pointer is not over Explorer or the desktop.
+    Elsewhere,
+    Because(&'static str),
+}
+
+impl From<&'static str> for Refused {
+    fn from(code: &'static str) -> Self {
+        Self::Because(code)
+    }
+}
+
+fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
     const ERROR: &str = "wheel.unavailable";
     if CURRENT.lock().map_err(|_| ERROR)?.is_some() {
         return Ok(());
     }
     let cursor = app.cursor_position().map_err(|_| ERROR)?;
+    let (x, y) = (cursor.x.round() as i32, cursor.y.round() as i32);
+    let over_shell = wheel_selection::over_shell(x, y);
     let snapshot = if clipboard {
-        Some(wheel_clipboard::capture().map_err(|_| "wheel.noImage")?)
-    } else {
+        Some(wheel_clipboard::capture().map_err(|_| {
+            if over_shell {
+                Refused::Because("wheel.noImage")
+            } else {
+                Refused::Elsewhere
+            }
+        })?)
+    } else if over_shell {
         None
+    } else {
+        return Err(Refused::Elsewhere);
     };
     let paths = match &snapshot {
         Some(s) => vec![s.path().to_owned()],
-        None => wheel_selection::capture(cursor.x.round() as i32, cursor.y.round() as i32)
-            .map_err(|_| "wheel.noSelection")?,
+        None => wheel_selection::capture(x, y).map_err(|_| "wheel.noSelection")?,
     };
     if paths.is_empty() || paths.iter().any(|p| p.to_str().is_none()) {
-        return Err(ERROR);
+        return Err(ERROR.into());
     }
     let monitor = app
         .monitor_from_point(cursor.x, cursor.y)
@@ -218,18 +407,64 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), &'static str> {
     })();
     if result.is_err() {
         discard(&label);
-        return Err(ERROR);
+        return Err(ERROR.into());
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn hotkey_is_one_ascii_letter() {
-        assert_eq!(super::key("q"), Some(81));
-        for bad in ["", "1", "Alt", "ö", " "] {
-            assert_eq!(super::key(bad), None)
+    fn shortcuts_need_a_modifier_unless_they_are_function_keys() {
+        let alt_q = Shortcut {
+            modifiers: MOD_ALT,
+            key: u16::from(b'Q'),
+        };
+        assert_eq!(parse("Alt+Q"), Some(alt_q));
+        assert_eq!(
+            parse("Ctrl+Shift+7"),
+            Some(Shortcut {
+                modifiers: MOD_CONTROL | MOD_SHIFT,
+                key: u16::from(b'7'),
+            })
+        );
+        assert_eq!(
+            parse("F9"),
+            Some(Shortcut {
+                modifiers: 0,
+                key: VK_F1 + 8,
+            })
+        );
+        for bad in [
+            "",
+            "Q",
+            "Shift+Q",
+            "Alt",
+            "Alt+",
+            "Alt+Alt+Q",
+            "Alt+q",
+            "Alt+Ö",
+            "Win+Q",
+            "Alt+F4",
+            "F0",
+            "F13",
+            "Alt+QQ",
+            "+",
+        ] {
+            assert_eq!(parse(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn the_default_shortcuts_are_usable_and_off_means_neither() {
+        let mut s = settings::Settings::default();
+        assert!(wanted(&s).iter().all(Option::is_some));
+        s.wheel_files = "nonsense".into();
+        assert_eq!(wanted(&s)[0], None);
+        assert!(wanted(&s)[1].is_some(), "one bad key leaves the other");
+        s.wheel = false;
+        assert_eq!(wanted(&s), [None; 2]);
     }
 }

@@ -39,7 +39,13 @@
     "more": "Más",
     "hold": "Mantén pulsado para ver opciones",
     "exact": "Sin pérdida",
-    "clipboard": "Portapapeles"
+    "clipboard": "Portapapeles",
+    "enabled": "Abrir la rueda con un atajo",
+    "enabledHint": "Apunta a un archivo en el Explorador o en el escritorio y pulsa las teclas.",
+    "filesKey": "Archivo bajo el puntero",
+    "clipboardKey": "Imagen del portapapeles",
+    "press": "Pulsa las teclas",
+    "pressHint": "Usa Ctrl o Alt con una letra, un número o una tecla de función. Esc cancela."
   },
   "common": {
     "cancel": "Cancelar",

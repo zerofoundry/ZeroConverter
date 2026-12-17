@@ -13,7 +13,7 @@ use windows::{
             },
             SystemServices::{SFGAO_FILESYSTEM, SFGAO_FOLDER, SFGAO_LINK},
             Variant::{VARIANT, VT_I4},
-            WindowsProgramming::DRIVE_FIXED,
+            WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE},
         },
         UI::{Accessibility::*, Shell::*, WindowsAndMessaging::*},
     },
@@ -79,6 +79,11 @@ fn stable_selection(
         return Err("selection_changed");
     }
     Ok(first)
+}
+
+/// Whether the pointer is over an Explorer window or the desktop.
+pub(crate) fn over_shell(x: i32, y: i32) -> bool {
+    source(POINT { x, y }).is_ok()
 }
 
 /// Call on a worker thread. Only paths leave the COM apartment, never interfaces.
@@ -225,8 +230,12 @@ unsafe fn path(item: IShellItem) -> Result<PathBuf> {
         return Err("not_drive_path");
     }
     let drive = [bytes[0] as u16, 58, 92, 0];
-    if GetDriveTypeW(PCWSTR(drive.as_ptr())) != DRIVE_FIXED {
-        return Err("not_fixed_drive");
+    // Memory cards and USB sticks count as local. Network drives do not.
+    if !matches!(
+        GetDriveTypeW(PCWSTR(drive.as_ptr())),
+        DRIVE_FIXED | DRIVE_REMOVABLE
+    ) {
+        return Err("not_local_drive");
     }
     Ok(value.into())
 }
@@ -351,7 +360,7 @@ fn read(origin: Source, point: POINT) -> Result<Snapshot> {
         for index in 0..count as u32 {
             match path(selected.GetItemAt(index).map_err(|_| "selection_item")?) {
                 Ok(p) => paths.push(p),
-                Err("not_plain_file" | "not_fixed_drive" | "not_drive_path") => unsupported = true,
+                Err("not_plain_file" | "not_local_drive" | "not_drive_path") => unsupported = true,
                 Err(e) => return Err(e),
             }
         }

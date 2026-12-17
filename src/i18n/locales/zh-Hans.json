@@ -39,7 +39,13 @@
     "more": "更多",
     "hold": "长按查看选项",
     "exact": "无损",
-    "clipboard": "剪贴板"
+    "clipboard": "剪贴板",
+    "enabled": "用快捷键打开转盘",
+    "enabledHint": "在资源管理器或桌面上指向一个文件，然后按下快捷键。",
+    "filesKey": "指针所指的文件",
+    "clipboardKey": "剪贴板中的图片",
+    "press": "请按下按键",
+    "pressHint": "使用 Ctrl 或 Alt 加字母、数字或功能键。按 Esc 取消。"
   },
   "common": {
     "cancel": "取消",

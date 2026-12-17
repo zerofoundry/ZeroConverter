@@ -185,7 +185,8 @@ impl Page<'_> {
             return Err(self.failed());
         }
         units.truncate(written as usize - 1);
-        let text = String::from_utf16(&units).map_err(|_| self.failed())?;
+        // A broken font map can yield half a surrogate pair. Keep the rest.
+        let text = String::from_utf16_lossy(&units);
         Ok(text.replace("\r\n", "\n").replace('\r', "\n"))
     }
 }
