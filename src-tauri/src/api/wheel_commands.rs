@@ -122,11 +122,22 @@ pub struct ShapeDto {
 pub async fn wheel_region(
     window: WebviewWindow,
     shapes: Option<Vec<ShapeDto>>,
+    opened: Option<u64>,
 ) -> Result<(), String> {
     #[cfg(windows)]
     {
         if window.label() != crate::wheel::LABEL || shapes.as_ref().is_some_and(|s| s.len() > 64) {
             return Err("invalid".into());
+        }
+        // A late call from a wheel that a newer press replaced must not hide
+        // the new wheel or show the old one at the new place.
+        let stale = crate::wheel::CURRENT
+            .lock()
+            .map_err(|_| "busy")?
+            .as_ref()
+            .is_some_and(|s| opened.is_some_and(|o| o != s.opened));
+        if stale {
+            return Ok(());
         }
         let shapes: Option<Vec<_>> = shapes.map(|list| {
             list.into_iter()
@@ -141,7 +152,7 @@ pub async fn wheel_region(
     }
     #[cfg(not(windows))]
     {
-        let _ = (window, shapes);
+        let _ = (window, shapes, opened);
         Err("unsupported".into())
     }
 }

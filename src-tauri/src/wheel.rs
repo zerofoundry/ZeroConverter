@@ -22,8 +22,8 @@ use windows_sys::Win32::{
     },
     UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
     UI::WindowsAndMessaging::{
-        GetCursorPos, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
-        SWP_SHOWWINDOW,
+        GetCursorPos, IsWindowVisible, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS,
+        SWP_NOACTIVATE, SWP_SHOWWINDOW,
     },
 };
 use windows_sys::Win32::{
@@ -715,7 +715,10 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
     let window = window(app).ok_or(ERROR)?;
     // A wheel that is showing would be seen for a moment at the new place
     // before its page redraws. Blank it first; the page shows the new one.
-    if locked(&CURRENT).is_some() {
+    // Also when its files were already sent and it is only closing.
+    let raw = HWND_RAW.load(Ordering::Acquire);
+    // SAFETY: a plain query on our own window's handle.
+    if locked(&CURRENT).is_some() || (raw != 0 && unsafe { IsWindowVisible(raw as _) } != 0) {
         set_region(Some(&[]));
     }
     let opened = OPENED.fetch_add(1, Ordering::Relaxed) + 1;

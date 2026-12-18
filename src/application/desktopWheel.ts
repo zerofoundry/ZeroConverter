@@ -25,7 +25,7 @@ export function closeWheel() {
       // The next opening shows nothing until its wheel is drawn.
       lastRegion = "[]";
       revealing++;
-      void wheelGateway.region([]).catch(() => {});
+      void wheelGateway.region([], current).catch(() => {});
       void windowChrome.close();
     }
   };
@@ -81,8 +81,19 @@ const appCapabilities = () => appCaps ?? cached(converterClient.getAppCapabiliti
 const pdfCapabilities = () => pdfCaps ?? cached(pdfGateway.capabilities, p => { pdfCaps = p; });
 
 /** Calls `open` with the number of each opening, including one already under way. */
-export function watchOpenings(open: (opened: number) => void, reset: () => void): () => void {
+export function watchOpenings(show: (opened: number) => void, reset: () => void): () => void {
   clear = reset;
+  const open = (opened: number) => {
+    if (opened !== current) {
+      // The app blanked the window for this opening, and any shape still on
+      // its way belongs to the one before. Without this the new wheel, drawn
+      // in the same place in the window, would never be revealed.
+      current = opened;
+      lastRegion = "[]";
+      revealing++;
+    }
+    show(opened);
+  };
   void appCapabilities();
   void pdfCapabilities();
   let live = true;
@@ -136,19 +147,21 @@ export function setWheelRegion(parts: { round: boolean; rect: DOMRect }[]) {
   // would show its previous frame through the new shape for a moment.
   const mine = ++revealing;
   const send = () => {
-    if (mine === revealing) void wheelGateway.region(shapes).catch(() => { lastRegion = ""; });
+    if (mine === revealing) void wheelGateway.region(shapes, current).catch(() => { lastRegion = ""; });
   };
   requestAnimationFrame(() => requestAnimationFrame(send));
   // A window that does not paint (hidden, throttled) still gets its region.
   setTimeout(send, 60);
 }
 let revealing = 0;
+/** The opening this page is drawing. */
+let current = 0;
 
 /** A dialog needs the whole window. */
 export function fullWheelWindow() {
   lastRegion = "";
   revealing++;
-  void wheelGateway.region(null).catch(() => {});
+  void wheelGateway.region(null, current).catch(() => {});
 }
 
 /** A wheel opened during a drag never had focus. A dialog after the drop needs it. */

@@ -29,7 +29,7 @@ export const wheelGateway = {
   /** Releases both keys while new ones are being recorded. */
   suspend: (suspended: boolean) => transportInvoke<void>("wheel_suspend", { suspended }),
   /** Only these parts of the window show and take clicks, in window pixels. `null`: all of it. Empty: none. */
-  region: (shapes: WheelShape[] | null) => transportInvoke<void>("wheel_region", { shapes }),
+  region: (shapes: WheelShape[] | null, opened: number) => transportInvoke<void>("wheel_region", { shapes, opened }),
   /** Settings › Video, where FFmpeg is installed. */
   openVideoSettings: () => transportInvoke<void>("wheel_open_settings", { section: "video" }),
   /** Notes why a wheel gave up, in the diagnostics log. */

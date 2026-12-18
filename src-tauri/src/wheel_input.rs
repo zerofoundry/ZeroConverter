@@ -8,14 +8,16 @@ use windows_sys::Win32::{
     System::Threading::GetCurrentThreadId,
     UI::{
         Input::KeyboardAndMouse::{
-            SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
-            MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, VK_F1, VK_SPACE,
+            GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MIDDLEDOWN,
+            MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, VK_F1, VK_LBUTTON,
+            VK_RBUTTON, VK_SPACE,
         },
         WindowsAndMessaging::{
             CallNextHookEx, GetAncestor, GetClassNameW, GetCursorPos, GetMessageW,
             GetSystemMetrics, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
             UnhookWindowsHookEx, WindowFromPoint, GA_ROOT, HC_ACTION, KBDLLHOOKSTRUCT,
             LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, SM_CXDRAG, SM_CYDRAG,
+            SM_SWAPBUTTON,
             WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
             WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
             WM_XBUTTONDOWN, WM_XBUTTONUP,
@@ -201,6 +203,21 @@ unsafe extern "system" fn on_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) ->
     unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
 }
 
+/// Whether the (logical) left button is down right now. The hook can miss its
+/// release over an elevated window, and a drag state left behind would keep
+/// eating the drag key everywhere.
+fn left_held() -> bool {
+    // SAFETY: plain queries. GetAsyncKeyState reads physical buttons.
+    unsafe {
+        let button = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+            VK_RBUTTON
+        } else {
+            VK_LBUTTON
+        };
+        GetAsyncKeyState(i32::from(button)) < 0
+    }
+}
+
 /// The pointer has moved far enough from the press for Windows to call it a drag.
 fn dragging() -> bool {
     let mut now = POINT { x: 0, y: 0 };
@@ -220,6 +237,12 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
         if key != 0 && info.vkCode == key && info.flags & LLKHF_INJECTED == 0 {
             let message = wparam as u32;
             if matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN) {
+                if (DRAG_OPEN.load(Ordering::Relaxed) || LEFT_DOWN.load(Ordering::Relaxed))
+                    && !left_held()
+                {
+                    DRAG_OPEN.store(false, Ordering::Relaxed);
+                    LEFT_DOWN.store(false, Ordering::Relaxed);
+                }
                 // Repeats while the wheel is already open.
                 if DRAG_OPEN.load(Ordering::Relaxed) {
                     return 1;
@@ -236,6 +259,8 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                     );
                     return 1;
                 }
+                // This press types as usual, so its release must too.
+                KEY_HELD.store(false, Ordering::Relaxed);
             } else if matches!(message, WM_KEYUP | WM_SYSKEYUP)
                 && KEY_HELD.swap(false, Ordering::Relaxed)
             {
