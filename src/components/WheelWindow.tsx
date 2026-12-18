@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { closeWheel, failWheel, focusWheel, setWheelRegion, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
+import { closeWheel, failWheel, focusWheel, fullWheelWindow, setWheelRegion, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
 import { PdfDialog } from "./PdfDialog";
 import { ConversionWheel } from "./wheel/ConversionWheel";
 
@@ -44,11 +44,21 @@ function WheelWindow() {
     };
   }, []);
   // A dialog needs the whole window again.
-  useEffect(() => { if (document) setWheelRegion([]); }, [document]);
+  useEffect(() => { if (document) fullWheelWindow(); }, [document]);
+  // Most wheels load within a few frames: say "Checking" only for a slow one.
+  const [slow, setSlow] = useState(false);
+  const pill = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 400);
+    return () => clearTimeout(timer);
+  }, []);
+  useLayoutEffect(() => {
+    if (slow && !model && !document && pill.current) setWheelRegion([{ round: false, rect: pill.current.getBoundingClientRect() }]);
+  }, [slow, model, document]);
   if (document) return <PdfDialog initial={document.inputs} locked={document.action} format={document.format}
     onClose={closeWheel} onSubmitted={() => {notifyQueue(); closeWheel();}}/>;
   if (choosing) return null;
-  if (!model) return <button type="button" className="zc-wheel-loading" onClick={closeWheel}>{t("common.checking")}</button>;
+  if (!model) return slow ? <button ref={pill} type="button" className="zc-wheel-loading" onClick={closeWheel}>{t("common.checking")}</button> : null;
   return <ConversionWheel title={model.title} subtitle={model.subtitle} items={model.items} anchor={model.anchor}
     stacked={model.stacked} hoverDelay={model.prefs.delay} onShape={setWheelRegion}
     external={handler => {

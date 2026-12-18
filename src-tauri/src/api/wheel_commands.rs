@@ -115,23 +115,28 @@ pub struct ShapeDto {
     pub bottom: i32,
 }
 
-/// Only the drawn parts of the wheel take clicks. An empty list restores the
-/// whole window. Off the main thread: setting a region waits for it.
+/// Only the drawn parts of the wheel are shown and take clicks. `null`: the
+/// whole window. An empty list: nothing. Off the main thread: setting a
+/// region waits for it.
 #[tauri::command]
-pub async fn wheel_region(window: WebviewWindow, shapes: Vec<ShapeDto>) -> Result<(), String> {
+pub async fn wheel_region(
+    window: WebviewWindow,
+    shapes: Option<Vec<ShapeDto>>,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
-        if window.label() != crate::wheel::LABEL || shapes.len() > 64 {
+        if window.label() != crate::wheel::LABEL || shapes.as_ref().is_some_and(|s| s.len() > 64) {
             return Err("invalid".into());
         }
-        let shapes: Vec<_> = shapes
-            .into_iter()
-            .map(|s| crate::wheel::Shape {
-                round: s.round,
-                rect: [s.left, s.top, s.right, s.bottom],
-            })
-            .collect();
-        crate::wheel::set_region(&shapes);
+        let shapes: Option<Vec<_>> = shapes.map(|list| {
+            list.into_iter()
+                .map(|s| crate::wheel::Shape {
+                    round: s.round,
+                    rect: [s.left, s.top, s.right, s.bottom],
+                })
+                .collect()
+        });
+        crate::wheel::set_region(shapes.as_deref());
         Ok(())
     }
     #[cfg(not(windows))]

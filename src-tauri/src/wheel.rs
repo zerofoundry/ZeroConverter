@@ -197,8 +197,9 @@ pub(crate) struct Shape {
 }
 
 /// Limits the window to the parts the page draws, so clicks beside the wheel
-/// reach Explorer. No shapes: the whole window, for a dialog.
-pub(crate) fn set_region(shapes: &[Shape]) -> bool {
+/// reach Explorer. `None`: the whole window, for a dialog. No shapes: nothing
+/// at all, so a stale frame is never seen while the next wheel is drawn.
+pub(crate) fn set_region(shapes: Option<&[Shape]>) -> bool {
     let hwnd = HWND_RAW.load(Ordering::Acquire);
     if hwnd == 0 {
         return false;
@@ -206,9 +207,7 @@ pub(crate) fn set_region(shapes: &[Shape]) -> bool {
     // SAFETY: regions are made, combined and freed here. After a successful
     // SetWindowRgn the window owns the combined region, so it is not freed.
     unsafe {
-        let region = if shapes.is_empty() {
-            std::ptr::null_mut()
-        } else {
+        let region = if let Some(shapes) = shapes {
             let all = CreateRectRgn(0, 0, 0, 0);
             for shape in shapes {
                 let [left, top, right, bottom] = shape.rect;
@@ -221,6 +220,8 @@ pub(crate) fn set_region(shapes: &[Shape]) -> bool {
                 DeleteObject(part);
             }
             all
+        } else {
+            std::ptr::null_mut()
         };
         let set = SetWindowRgn(hwnd as _, region, 1) != 0;
         if !set && !region.is_null() {
@@ -452,6 +453,7 @@ fn listen(app: &AppHandle) {
                         }
                     }
                     Err(Refused::Because(code)) => warning(app, code),
+                    Err(Refused::OnWheel) => {}
                 }
             }
             wheel_input::BUTTON_DOWN => {
@@ -459,6 +461,7 @@ fn listen(app: &AppHandle) {
                 pressed = None;
                 match open(app, Trigger::Button { x, y }) {
                     Ok(()) => pressed = Some(Instant::now()),
+                    Err(Refused::OnWheel) => debug("wheel: press on the wheel itself"),
                     // Not a file: Explorer gets its click after all.
                     Err(_) => wheel_input::hand_back(),
                 }
@@ -539,6 +542,9 @@ fn pass_on(index: usize, s: Shortcut) {
 enum Refused {
     /// The pointer is not over Explorer or the desktop.
     Elsewhere,
+    /// A press that landed on the wheel itself, which appeared after the
+    /// hook saw it. Nothing to open and nothing to hand back.
+    OnWheel,
     Because(&'static str),
 }
 
@@ -566,6 +572,25 @@ fn monitor_at(x: i32, y: i32) -> Option<(RECT, f64)> {
             1.0
         };
         Some((info.rcWork, scale))
+    }
+}
+
+/// Whether one of our own windows is at this screen point.
+fn ours_at(x: i32, y: i32) -> bool {
+    use windows_sys::Win32::{
+        System::Threading::GetCurrentProcessId,
+        UI::WindowsAndMessaging::{
+            GetAncestor, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT,
+        },
+    };
+    // SAFETY: plain queries.
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(
+            GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT),
+            &mut pid,
+        );
+        pid == GetCurrentProcessId()
     }
 }
 
@@ -627,6 +652,9 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
         Trigger::Drag { x, y } => (x, y),
         _ => (x, y),
     };
+    if matches!(trigger, Trigger::Button { .. }) && ours_at(x, y) {
+        return Err(Refused::OnWheel);
+    }
     let clipboard = matches!(trigger, Trigger::Clipboard);
     let drag = matches!(trigger, Trigger::Drag { .. });
     let quiet = matches!(trigger, Trigger::Button { .. } | Trigger::Drag { .. });
@@ -651,8 +679,12 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
             debug(&format!(
                 "wheel: no file at {source_x},{source_y}: {reason}"
             ));
+            // The wheel may have appeared under the press while the files
+            // were read: that press was meant for the wheel.
+            if matches!(trigger, Trigger::Button { .. }) && ours_at(source_x, source_y) {
+                Refused::OnWheel
             // A click or drag that was not about a file is left alone.
-            if quiet {
+            } else if quiet {
                 Refused::Elsewhere
             } else {
                 Refused::Because("wheel.noSelection")
@@ -674,6 +706,11 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
         place(y, area.top, area_h, h),
     );
     let window = window(app).ok_or(ERROR)?;
+    // A wheel that is showing would be seen for a moment at the new place
+    // before its page redraws. Blank it first; the page shows the new one.
+    if locked(&CURRENT).is_some() {
+        set_region(Some(&[]));
+    }
     let opened = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
     // A new press always wins: it replaces a wheel that is still open or stuck.
     *CURRENT.lock().map_err(|_| ERROR)? = Some(Session {

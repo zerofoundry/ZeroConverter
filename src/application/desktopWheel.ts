@@ -21,8 +21,9 @@ export function closeWheel() {
   const hide = () => {
     if (!done) {
       done = true;
-      // The next opening starts with the whole window, until its wheel is drawn.
-      lastRegion = "";
+      // The next opening shows nothing until its wheel is drawn.
+      lastRegion = "[]";
+      revealing++;
       void wheelGateway.region([]).catch(() => {});
       void windowChrome.close();
     }
@@ -113,7 +114,23 @@ export function setWheelRegion(parts: { round: boolean; rect: DOMRect }[]) {
   const key = JSON.stringify(shapes);
   if (key === lastRegion) return;
   lastRegion = key;
-  void wheelGateway.region(shapes).catch(() => { lastRegion = ""; });
+  // Reveal the new parts only once they are on screen. Sooner, the window
+  // would show its previous frame through the new shape for a moment.
+  const mine = ++revealing;
+  const send = () => {
+    if (mine === revealing) void wheelGateway.region(shapes).catch(() => { lastRegion = ""; });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(send));
+  // A window that does not paint (hidden, throttled) still gets its region.
+  setTimeout(send, 60);
+}
+let revealing = 0;
+
+/** A dialog needs the whole window. */
+export function fullWheelWindow() {
+  lastRegion = "";
+  revealing++;
+  void wheelGateway.region(null).catch(() => {});
 }
 
 /** A wheel opened during a drag never had focus. A dialog after the drop needs it. */
