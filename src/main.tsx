@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import App from "./App";
-import { WheelWindow } from "./components/WheelWindow";
+import { WheelHost } from "./components/WheelWindow";
 import { QuickConvert } from "./components/quick/QuickConvert";
 import { ReceiptCard } from "./components/receipt/ReceiptCard";
 import "./i18n";
@@ -22,7 +22,7 @@ async function boot() {
   // The desktop notification window loads #/receipt.
   const wheel = window.location.hash === "#/wheel";
   if (wheel) document.documentElement.classList.add("zc-receipt-page");
-  const page = wheel ? <WheelWindow /> : window.location.hash === "#/receipt" ? <ReceiptCard /> : quickId ? <QuickConvert id={quickId} /> : <App />;
+  const page = wheel ? <WheelHost /> : window.location.hash === "#/receipt" ? <ReceiptCard /> : quickId ? <QuickConvert id={quickId} /> : <App />;
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(<React.StrictMode>{page}</React.StrictMode>);
 }
 

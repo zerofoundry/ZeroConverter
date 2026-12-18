@@ -174,6 +174,11 @@ pub fn run() {
             }
             // Closing the main window keeps rename-to-convert running in the tray.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // The wheel is hidden, never closed, so it can open again at once.
+                #[cfg(windows)]
+                if crate::wheel::hide(window) {
+                    api.prevent_close();
+                }
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();

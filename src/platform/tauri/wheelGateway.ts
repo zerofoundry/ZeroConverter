@@ -19,5 +19,5 @@ export const wheelGateway = {
   /** Releases both keys while new ones are being recorded. */
   suspend: (suspended: boolean) => transportInvoke<void>("wheel_suspend", { suspended }),
   /** A key press handed this waiting window a selection. */
-  onOpen: (handler: () => void) => listen("wheel://open", handler),
+  onOpen: (handler: (opened: number) => void) => listen<number>("wheel://open", (e) => handler(e.payload)),
 };

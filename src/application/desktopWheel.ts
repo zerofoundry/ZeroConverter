@@ -11,7 +11,23 @@ import { onlyPdfs, fileName } from "./usePdfTools";
 import type { PdfAction } from "./pdfTypes";
 import type { QuickTarget } from "./quickTargets.mjs";
 
-export const closeWheel = () => void windowChrome.close();
+let clear = () => {};
+
+/** Empties the page, then hides the window. The next opening starts blank. */
+export function closeWheel() {
+  clear();
+  let done = false;
+  const hide = () => {
+    if (!done) {
+      done = true;
+      void windowChrome.close();
+    }
+  };
+  // Two frames let the empty page reach the screen. The timer covers a page
+  // that no longer paints: a window left open would catch clicks unseen.
+  requestAnimationFrame(() => requestAnimationFrame(hide));
+  setTimeout(hide, 80);
+}
 
 export function notifyQueue() {
   const channel = new BroadcastChannel("zc-wheel-submitted");
@@ -41,26 +57,28 @@ const cached = <T,>(get: () => Promise<T>, keep: (p: Promise<T> | undefined) => 
 const appCapabilities = () => appCaps ?? cached(converterClient.getAppCapabilities, p => { appCaps = p; });
 const pdfCapabilities = () => pdfCaps ?? cached(pdfGateway.capabilities, p => { pdfCaps = p; });
 
-/** Resolves when this window has a selection to show: now, or at the key press. */
-export function whenOpened(): Promise<void> {
+/** Calls `open` with the number of each opening, including one already under way. */
+export function watchOpenings(open: (opened: number) => void, reset: () => void): () => void {
+  clear = reset;
   void appCapabilities();
   void pdfCapabilities();
-  return new Promise(resolve => {
-    let done = false;
-    let stop: (() => void) | undefined;
-    const go = () => {
-      if (done) return;
-      done = true;
-      stop?.();
-      resolve();
-    };
-    // Listen first, then ask, so an open between the two is never missed.
-    void wheelGateway.onOpen(go).then(unlisten => {
-      stop = unlisten;
-      if (done) unlisten();
-      converterClient.wheelSource().then(go, () => {});
-    });
+  let live = true;
+  let stop: (() => void) | undefined;
+  // Listen first, then ask, so an opening between the two is never missed.
+  void wheelGateway.onOpen(open).then(unlisten => {
+    if (!live) return unlisten();
+    stop = unlisten;
+    converterClient.wheelSource().then(source => open(source[3]), () => {});
   });
+  return () => {
+    live = false;
+    stop?.();
+  };
+}
+
+/** Gives up on a wheel that cannot load, instead of showing "Checking" forever. */
+export function withinTime<T>(work: Promise<T>, ms = 4000): Promise<T> {
+  return Promise.race([work, new Promise<T>((_, fail) => setTimeout(() => fail(new Error("Wheel timed out")), ms))]);
 }
 
 export async function loadWheel() {

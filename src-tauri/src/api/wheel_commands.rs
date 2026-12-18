@@ -96,8 +96,11 @@ pub async fn wheel_suspend(suspended: bool) -> Result<(), String> {
     }
 }
 
+/// Runs off the main thread, so the wheel never waits behind other windows.
 #[tauri::command]
-pub fn wheel_source(window: WebviewWindow) -> Result<(Vec<String>, bool, [f64; 2]), String> {
+pub async fn wheel_source(
+    window: WebviewWindow,
+) -> Result<(Vec<String>, bool, [f64; 2], u64), String> {
     #[cfg(windows)]
     {
         let current = crate::wheel::CURRENT.lock().map_err(|_| "busy")?;
@@ -113,6 +116,7 @@ pub fn wheel_source(window: WebviewWindow) -> Result<(Vec<String>, bool, [f64; 2
                 .collect(),
             session.snapshot.is_some(),
             session.anchor,
+            session.opened,
         ))
     }
     #[cfg(not(windows))]
