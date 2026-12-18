@@ -82,7 +82,8 @@ export function usePdfTools(initial: string[], onSubmitted: (id: string) => void
       if (next.length > 1) setAction("merge");
       else if (!pdf) setAction("render");
     } else {
-      setImages(prev => prev.concat(paths));
+      // PDFs in a mixed drop are not pictures for a new PDF.
+      setImages(prev => prev.concat(paths.filter(p => !onlyPdfs([p]))));
       setAction("images");
     }
   }
@@ -107,12 +108,19 @@ export function usePdfTools(initial: string[], onSubmitted: (id: string) => void
   const submit = () => run(async () => {
     if (!canSubmit || !caps || !inspection) return;
     const large = inspection.bytes > caps.confirm_bytes;
-    if (large && !await confirmAction(t("dialog.largeWarning", { what: formatSize(inspection.bytes) }),
+    const size = formatSize(inspection.bytes);
+    const what = inputs.length === 1 ? t("dialog.largeOne", { name: fileName(inputs[0]), size })
+      : t("dialog.largeMany", { count: inputs.length, size });
+    if (large && !await confirmAction(t("dialog.largeWarning", { what }),
       t("dialog.largeTitle"), t("rail.convert"), t("common.cancel"))) return;
     const id = await pdfGateway.submit({
       action, inputs, folder, pages: hasRange ? pages.trim() : "", confirm_large: large,
       ...(rendering ? { dpi: +dpi, format } : {}),
     });
+    // The workspace stays open: the next drop starts a new list, not this one.
+    setDocuments([]);
+    setImages([]);
+    setPages("");
     onSubmitted(id);
   });
   return {

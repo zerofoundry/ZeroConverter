@@ -193,7 +193,8 @@ export const focusWheel = () => void windowChrome.focus().catch(() => {});
 
 export async function loadWheel() {
   const { paths: captured, hit, clipboard, anchor: [x, y], drag, quiet } = await converterClient.wheelSource();
-  let paths = captured;
+  // A PDF under the pointer in a mixed selection is what was meant, as below.
+  let paths = hit && !onlyPdfs(captured) && onlyPdfs([hit]) ? [hit] : captured;
   const prefs = loadPreferences();
   if (!clipboard && onlyPdfs(paths)) {
     const pdf = await pdfCapabilities();

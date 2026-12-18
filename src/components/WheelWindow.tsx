@@ -34,8 +34,13 @@ function WheelWindow() {
       window.removeEventListener("blur", cancel);
       if (live) {
         const request = result.items.length === 1 && result.document(result.items[0].id);
-        if (request) setDocument(request);
-        else setModel(result);
+        if (request) {
+          // Its only choice is a dialog: the end of a drag must not close it,
+          // and a wheel opened during a drag has no focus yet.
+          chosen.current = true;
+          if (result.drag) focusWheel();
+          setDocument(request);
+        } else setModel(result);
       }
     }, error => { if (live) giveUp(error); });
     return () => {
