@@ -1,13 +1,14 @@
 /* Transparent top layer. All input belongs to the wheel until it closes. */
 .zc-wheel {
-  --metal: light-dark(#f9fafc, #20242a);
-  --edge: light-dark(#c5cdd6, #424951);
-  --ink: light-dark(#19232c, #eef3f8);
-  --sub: light-dark(#506173, #b8c4d1);
-  --base: light-dark(#d7dfe8, #101317);
-  --glow: light-dark(#3678aa, #95d1ff);
-  --soft: light-dark(#e6eff6, #30363e);
-  --hot: #2d5c82;
+  /* The app's own palette, so the wheel follows Settings › Appearance. */
+  --metal: hsl(var(--surface-3));
+  --edge: hsl(var(--border-strong));
+  --ink: hsl(var(--text-primary));
+  --sub: hsl(var(--text-secondary));
+  --base: hsl(var(--bg-app));
+  --glow: hsl(var(--accent-strong));
+  --soft: hsl(var(--accent-soft));
+  --hot: hsl(var(--accent));
   position: fixed;
   inset: 0;
   margin: 0;
@@ -74,7 +75,7 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: linear-gradient(145deg, color-mix(in srgb,var(--hot),#fff 20%), var(--hot) 60%);
+  background: linear-gradient(145deg, color-mix(in srgb,var(--hot),#fff 14%), var(--hot) 60%);
   opacity: 0;
   transition: opacity 125ms ease-out;
   pointer-events: none;
@@ -86,7 +87,7 @@
   width: 32px;
   height: 2px;
   border-radius: 2px;
-  background: #c3e4ff;
+  background: hsl(var(--text-on-accent));
   opacity: 0;
   pointer-events: none;
 }
@@ -125,9 +126,9 @@
 .cw-back svg { color: inherit; }
 .cw-slice:disabled { color: var(--sub); opacity: .45; cursor: default; }
 .zc-wheel .cw-slice:not(:disabled):is(.cw-hit, :focus-visible) {
-  color: white;
+  color: hsl(var(--text-on-accent));
 }
-.cw-slice:not(:disabled):is(.cw-hit,:focus-visible) svg { color: white; }
+.cw-slice:not(:disabled):is(.cw-hit,:focus-visible) svg { color: inherit; }
 .cw-hub {
   position: absolute;
   inset: 29.4%;
@@ -156,7 +157,7 @@
   color: var(--glow);
 }
 .cw-thumb img, .cw-thumb svg:not(.lucide) { width: 100%; height: 100%; object-fit: cover; }
-.cw-thumb.cw-stack { box-shadow: 3px -3px 0 #6997b4, 6px -6px 0 #bed6e8, 0 3px 6px #0002; }
+.cw-thumb.cw-stack { box-shadow: 3px -3px 0 color-mix(in srgb, var(--glow) 75%, transparent), 6px -6px 0 color-mix(in srgb, var(--glow) 40%, transparent), 0 3px 6px #0002; }
 .cw-child .cw-hub::before {
   content: "";
   width: 7px;
