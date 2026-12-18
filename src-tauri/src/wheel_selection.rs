@@ -373,7 +373,12 @@ unsafe fn plain_file(found: PathBuf) -> Result<PathBuf> {
     if !meta.is_file() || link {
         return Err("not_plain_file");
     }
-    local(found.into_os_string().into_string().map_err(|_| "invalid_unicode")?)
+    local(
+        found
+            .into_os_string()
+            .into_string()
+            .map_err(|_| "invalid_unicode")?,
+    )
 }
 
 /// Explorer shows `label`: the whole name, or the name without its extension
@@ -559,13 +564,28 @@ mod tests {
         assert_eq!(pick(dir.path(), "one.txt", None, kind), Ok(at("one.txt")));
         // Hidden: the stem, settled by the type column.
         assert_eq!(pick(dir.path(), "foo", None, kind), Err("ambiguous"));
-        assert_eq!(pick(dir.path(), "foo", Some("WEBP File"), kind), Ok(at("foo.webp")));
-        assert_eq!(pick(dir.path(), "bar", Some("JPG File"), kind), Ok(at("bar.jpg")));
-        assert_eq!(pick(dir.path(), "bar", Some("File folder"), kind), Ok(at("bar")));
-        assert_eq!(pick(dir.path(), "baz.tar", Some("GZ File"), kind), Ok(at("baz.tar.gz")));
+        assert_eq!(
+            pick(dir.path(), "foo", Some("WEBP File"), kind),
+            Ok(at("foo.webp"))
+        );
+        assert_eq!(
+            pick(dir.path(), "bar", Some("JPG File"), kind),
+            Ok(at("bar.jpg"))
+        );
+        assert_eq!(
+            pick(dir.path(), "bar", Some("File folder"), kind),
+            Ok(at("bar"))
+        );
+        assert_eq!(
+            pick(dir.path(), "baz.tar", Some("GZ File"), kind),
+            Ok(at("baz.tar.gz"))
+        );
         // Not in this folder: the caller asks Explorer instead.
         assert_eq!(pick(dir.path(), "elsewhere", None, kind), Err("no_match"));
-        assert_eq!(pick(dir.path(), "foo", Some("GIF File"), kind), Err("no_match"));
+        assert_eq!(
+            pick(dir.path(), "foo", Some("GIF File"), kind),
+            Err("no_match")
+        );
     }
 
     #[test]
