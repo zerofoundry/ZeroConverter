@@ -9,8 +9,8 @@ use windows_sys::Win32::{
     UI::{
         Input::KeyboardAndMouse::{
             GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MIDDLEDOWN,
-            MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, VK_F1,
-            VK_LBUTTON, VK_RBUTTON, VK_SPACE,
+            MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, VK_CONTROL,
+            VK_F1, VK_LBUTTON, VK_LWIN, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SPACE,
         },
         WindowsAndMessaging::{
             CallNextHookEx, GetAncestor, GetClassNameW, GetCursorPos, GetMessageW,
@@ -84,14 +84,25 @@ pub(crate) fn configure(target: u32, button: u32, drag_key: u32) {
         // SAFETY: a posted thread message carries no pointers.
         unsafe { PostThreadMessageW(old, WM_QUIT, 0, 0) };
     }
+    // Nothing held carries over to the new hooks.
+    for flag in [&BUTTON_HELD, &LEFT_DOWN, &DRAG_OPEN, &KEY_HELD] {
+        flag.store(false, Ordering::Relaxed);
+    }
     if button != 0 || drag_key != 0 {
-        let _ = std::thread::Builder::new()
+        // Wait until the new thread is known, so that the next call stops it
+        // too and never leaves a second set of hooks running.
+        let (ready, started) = std::sync::mpsc::sync_channel(1);
+        if std::thread::Builder::new()
             .name("zc-wheel-input".into())
-            .spawn(move || run(drag_key != 0));
+            .spawn(move || run(drag_key != 0, ready))
+            .is_ok()
+        {
+            let _ = started.recv_timeout(std::time::Duration::from_secs(2));
+        }
     }
 }
 
-fn run(keyboard: bool) {
+fn run(keyboard: bool, ready: std::sync::mpsc::SyncSender<()>) {
     // SAFETY: hooks are set and removed on this thread, which pumps messages
     // until it is told to quit. No pointer outlives the call that gets it.
     unsafe {
@@ -109,6 +120,7 @@ fn run(keyboard: bool) {
             !keys.is_null()
         ));
         HOOK_THREAD.store(GetCurrentThreadId(), Ordering::Release);
+        let _ = ready.send(());
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {}
         if !mouse.is_null() {
             UnhookWindowsHookEx(mouse);
@@ -217,6 +229,15 @@ fn left_held() -> bool {
     }
 }
 
+/// Ctrl, Alt or Windows is down: Alt+Space, Win+Space and Ctrl+Space are
+/// Windows' own, even during a drag.
+fn modifier_held() -> bool {
+    // SAFETY: plain queries.
+    [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+        .into_iter()
+        .any(|key| unsafe { GetAsyncKeyState(i32::from(key)) } < 0)
+}
+
 /// The pointer has moved far enough from the press for Windows to call it a drag.
 fn dragging() -> bool {
     let mut now = POINT { x: 0, y: 0 };
@@ -239,8 +260,11 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                 if (DRAG_OPEN.load(Ordering::Relaxed) || LEFT_DOWN.load(Ordering::Relaxed))
                     && !left_held()
                 {
-                    DRAG_OPEN.store(false, Ordering::Relaxed);
                     LEFT_DOWN.store(false, Ordering::Relaxed);
+                    // A wheel that was opened by this drag waits for its end.
+                    if DRAG_OPEN.swap(false, Ordering::Relaxed) {
+                        post(DRAG_END, 0, 0);
+                    }
                 }
                 // Repeats while the wheel is already open.
                 if DRAG_OPEN.load(Ordering::Relaxed) {
@@ -248,7 +272,7 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
                 }
                 // Only during a drag that began in Explorer or on the
                 // desktop. Anywhere else the key types as usual.
-                if LEFT_DOWN.load(Ordering::Relaxed) && dragging() {
+                if LEFT_DOWN.load(Ordering::Relaxed) && dragging() && !modifier_held() {
                     DRAG_OPEN.store(true, Ordering::Relaxed);
                     KEY_HELD.store(true, Ordering::Relaxed);
                     post(

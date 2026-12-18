@@ -22,7 +22,7 @@ use windows_sys::Win32::{
     },
     UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
     UI::WindowsAndMessaging::{
-        GetCursorPos, IsWindowVisible, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS,
+        GetCursorPos, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS,
         SWP_NOACTIVATE, SWP_SHOWWINDOW,
     },
 };
@@ -719,11 +719,8 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
     // A wheel that is showing would be seen for a moment at the new place
     // before its page redraws. Blank it first; the page shows the new one.
     // Also when its files were already sent and it is only closing.
-    let raw = HWND_RAW.load(Ordering::Acquire);
-    // SAFETY: a plain query on our own window's handle.
-    if locked(&CURRENT).is_some() || (raw != 0 && unsafe { IsWindowVisible(raw as _) } != 0) {
-        set_region(Some(&[]));
-    }
+    // Hidden or not, the window may still hold a shape a late call left.
+    set_region(Some(&[]));
     let opened = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
     // A new press always wins: it replaces a wheel that is still open or stuck.
     *CURRENT.lock().map_err(|_| ERROR)? = Some(Session {

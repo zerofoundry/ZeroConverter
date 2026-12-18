@@ -18,9 +18,11 @@ let clear = () => {};
 /** Empties the page, then hides the window. The next opening starts blank. */
 export function closeWheel() {
   clear();
+  // A wheel opened again before the timers run is not this one to hide.
+  const closing = current;
   let done = false;
   const hide = () => {
-    if (!done) {
+    if (!done && closing === current) {
       done = true;
       // The next opening shows nothing until its wheel is drawn.
       lastRegion = "[]";

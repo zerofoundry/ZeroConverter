@@ -17,15 +17,25 @@ function WheelWindow() {
   const [choosing, setChoosing] = useState(false);
   const [document, setDocument] = useState<WheelDocument>();
   const chosen = useRef(false);
+  const depth = useRef(0);
   const listeners = useRef(new Set<(event: WheelPointer) => void>());
-  useEffect(() => watchPointer(event => {
-    // A drag that ended anywhere but on a format closes the wheel.
-    if (event.kind === "end") {
-      setTimeout(() => { if (!chosen.current) closeWheel(); }, 500);
-      return;
-    }
-    for (const listen of listeners.current) listen(event);
-  }), []);
+  useEffect(() => {
+    let timer = 0;
+    const stop = watchPointer(event => {
+      // A drag that ended anywhere but on a format closes the wheel. One that
+      // opened a submenu waits there for a click.
+      if (event.kind === "end") {
+        timer = window.setTimeout(() => {
+          if (chosen.current) return;
+          if (depth.current > 0) focusWheel();
+          else closeWheel();
+        }, 500);
+        return;
+      }
+      for (const listen of listeners.current) listen(event);
+    });
+    return () => { clearTimeout(timer); stop(); };
+  }, []);
   useEffect(() => {
     let live = true;
     const cancel = () => { if (live) closeWheel(); };
@@ -68,7 +78,7 @@ function WheelWindow() {
   if (choosing) return null;
   if (!model) return slow ? <button ref={pill} type="button" className="zc-wheel-loading" onClick={closeWheel}>{t("common.checking")}</button> : null;
   return <ConversionWheel title={model.title} subtitle={model.subtitle} items={model.items} anchor={model.anchor}
-    stacked={model.stacked} scale={model.prefs.size / 100} hoverDelay={model.prefs.delay < 0 ? 0 : Math.max(1, model.prefs.delay)} onShape={setWheelRegion}
+    stacked={model.stacked} scale={model.prefs.size / 100} onDepth={n => { depth.current = n; }} hoverDelay={model.prefs.delay < 0 ? 0 : Math.max(1, model.prefs.delay)} onShape={setWheelRegion}
     external={handler => {
       const forward = (event: WheelPointer) => {
         if (event.kind !== "end") handler(event.kind, { x: event.x, y: event.y });
@@ -87,6 +97,8 @@ function WheelWindow() {
         return;
       }
       setChoosing(true);
+      // A folder picker or a prompt may follow: nothing of the wheel may catch clicks meanwhile.
+      setWheelRegion([]);
       void model.run(id).then(closeWheel,failWheel);
     }}
   />;

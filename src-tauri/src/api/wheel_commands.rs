@@ -130,12 +130,13 @@ pub async fn wheel_region(
             return Err("invalid".into());
         }
         // A late call from a wheel that a newer press replaced must not hide
-        // the new wheel or show the old one at the new place.
-        let stale = crate::wheel::CURRENT
-            .lock()
-            .map_err(|_| "busy")?
-            .as_ref()
-            .is_some_and(|s| opened.is_some_and(|o| o != s.opened));
+        // the new wheel or show the old one at the new place. Once no wheel
+        // is open, only emptying the window is still wanted.
+        let blank = shapes.as_ref().is_some_and(|s| s.is_empty());
+        let stale = match crate::wheel::CURRENT.lock().map_err(|_| "busy")?.as_ref() {
+            Some(s) => opened.is_some_and(|o| o != s.opened),
+            None => !blank,
+        };
         if stale {
             return Ok(());
         }

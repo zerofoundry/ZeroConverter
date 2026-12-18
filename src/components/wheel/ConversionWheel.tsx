@@ -36,6 +36,8 @@ export type ConversionWheelProps = {
   external?: (handler: (kind: "over" | "drop" | "release", point: Point) => void) => () => void;
   /** The drawn parts, after each change, so the rest of the window can let clicks through. */
   onShape?: (parts: { round: boolean; rect: DOMRect }[]) => void;
+  /** How many submenus are open: one opened by a drop waits for a choice. */
+  onDepth?: (depth: number) => void;
   animation?: boolean;
 };
 
@@ -112,11 +114,14 @@ export function ConversionWheel(props: ConversionWheelProps) {
     drag.current = null;
   }
 
+  const gone = useRef(false);
   function finish(id?: string) {
     if (done.current) return;
     done.current = true;
     abort();
     const dispatch = () => {
+      // A wheel replaced by the next opening has nothing left to close.
+      if (gone.current) return;
       if (id === undefined) callbacks.current.onCancel();
       else callbacks.current.onChoose(id);
     };
@@ -134,6 +139,7 @@ export function ConversionWheel(props: ConversionWheelProps) {
   }
 
   useLayoutEffect(() => {
+    gone.current = false;
     const element = modal.current!;
     element.showModal();
     const close = () => finish();
@@ -147,6 +153,7 @@ export function ConversionWheel(props: ConversionWheelProps) {
     window.addEventListener("resize", resize);
     return () => {
       abort();
+      gone.current = true;
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", resize);
       element.close();
@@ -172,6 +179,7 @@ export function ConversionWheel(props: ConversionWheelProps) {
   useLayoutEffect(() => {
     focus(focusAfter.current);
     focusAfter.current = -1;
+    props.onDepth?.(levels.length);
   }, [levels]);
   useLayoutEffect(() => {
     if (child && !parent?.children?.length) finish();

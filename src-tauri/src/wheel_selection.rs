@@ -401,6 +401,11 @@ fn pick(
             }
         }
     }
+    // The type Explorer shows tells files of one name apart, before any
+    // guess that a hidden one is not the one pointed at.
+    if let Some(kind) = kind {
+        found.retain(|p| type_name(p).as_deref() == Some(kind));
+    }
     if found.len() > 1 {
         let shown = |p: &PathBuf| {
             std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & 0x6 == 0)
@@ -408,9 +413,6 @@ fn pick(
         if found.iter().any(shown) {
             found.retain(shown);
         }
-    }
-    if let Some(kind) = kind {
-        found.retain(|p| type_name(p).as_deref() == Some(kind));
     }
     only(found)
 }
