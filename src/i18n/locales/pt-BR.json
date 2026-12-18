@@ -57,7 +57,14 @@
     "filesHint": "Aponte para um arquivo e pressione as teclas.",
     "clipboardHint": "Copie antes uma imagem ou captura de tela.",
     "dragPressHint": "Pressione uma tecla: Espaço, letra, número ou F1–F12. Backspace desliga, Esc cancela.",
-    "fastJoke": "Corajoso. Nessa velocidade a roda abre submenus antes de você decidir. Se ela começar a ler sua mente, 150 ms a acalmam."
+    "fastJoke": "Corajoso. Nessa velocidade a roda abre submenus antes de você decidir. Se ela começar a ler sua mente, 150 ms a acalmam.",
+    "size": "Tamanho da roda",
+    "sizes": {
+      "85": "Pequena",
+      "100": "Normal",
+      "115": "Grande",
+      "130": "Muito grande"
+    }
   },
   "common": {
     "cancel": "Cancelar",

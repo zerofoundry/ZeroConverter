@@ -174,7 +174,13 @@ export function installBrowserPreviewMock() {
         return { enabled: true, files: "Alt+Q", clipboard: "Alt+V", mouse: "middle", drag: "Space", files_ok: true, clipboard_ok: true,
           ...(args as { shortcuts?: object } | undefined)?.shortcuts };
       case "wheel_suspend":
+      case "wheel_region":
+      case "wheel_log":
         return null;
+      // #/wheel in a browser: a PDF wheel, enough to see it in each theme.
+      case "wheel_source":
+        return { paths: ["C:\\Users\\artist\\Downloads\\report.pdf"], hit: null, clipboard: false,
+          anchor: [340, 340], drag: false, quiet: false, opened: 1 };
       case "rename_convert_status":
         return {
           enabled: true,

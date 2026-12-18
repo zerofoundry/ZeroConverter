@@ -57,7 +57,14 @@
     "filesHint": "Bir dosyanın üzerine gel ve tuşlara bas.",
     "clipboardHint": "Önce bir görsel ya da ekran görüntüsü kopyala.",
     "dragPressHint": "Tek bir tuşa bas: Boşluk, harf, rakam ya da F1–F12. Backspace kapatır, Esc vazgeçer.",
-    "fastJoke": "Cesur seçim. Bu hızda çark, sen karar vermeden alt menüyü açar. Aklını okumaya başlarsa 150 ms onu sakinleştirir."
+    "fastJoke": "Cesur seçim. Bu hızda çark, sen karar vermeden alt menüyü açar. Aklını okumaya başlarsa 150 ms onu sakinleştirir.",
+    "size": "Çark boyutu",
+    "sizes": {
+      "85": "Küçük",
+      "100": "Normal",
+      "115": "Büyük",
+      "130": "Çok büyük"
+    }
   },
   "common": {
     "cancel": "İptal",

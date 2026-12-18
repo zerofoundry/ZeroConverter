@@ -140,3 +140,19 @@ test("Quick choices have a default, while groups cannot accidentally run one", (
   assert.equal(release(armed, 0, [{ ...quick, openOnClick: true }], false), "open");
   assert.equal(release(armed, 0, [{ ...quick, openOnClick: true, children: [] }], false), "none");
 });
+
+test("Every wheel size keeps the wheel and a full submenu inside the 680 px window", () => {
+  const box = { width: 680, height: 680 };
+  for (const scale of [0.85, 1, 1.15, 1.3]) {
+    const dial = mainDial(box, undefined, scale);
+    assert.equal(dial.size, 314 * scale);
+    // A submenu opened at a label of a wheel in the middle stays a full circle.
+    for (let i = 0; i < 5; i++) {
+      const a = i * 72 * Math.PI / 180;
+      const at = { x: dial.x + Math.sin(a) * dial.size * .35, y: dial.y - Math.cos(a) * dial.size * .35 };
+      const child = childDial(box, dial, at, 6, undefined, scale);
+      assert.equal(child.cards, null, `scale ${scale}, slice ${i}`);
+      assert.equal(child.size, 268 * scale);
+    }
+  }
+});

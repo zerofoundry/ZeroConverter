@@ -6,8 +6,8 @@ export type Dial = Point & {
   cards: (Point & { height: number })[] | null;
 };
 type Choice = { id: string; disabled?: boolean; openOnClick?: boolean; children?: readonly Choice[] };
-export function mainDial(view: Viewport, anchor?: Point): Dial;
-export function childDial(view: Viewport, parent: Dial, origin: Point, count: number, axis?: number): Dial;
+export function mainDial(view: Viewport, anchor?: Point, scale?: number): Dial;
+export function childDial(view: Viewport, parent: Dial, origin: Point, count: number, axis?: number, scale?: number): Dial;
 export function sector(dial: Dial, index: number, count: number): {
   angle: number; label: Point; tip: Point; clip: string;
 };

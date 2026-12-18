@@ -30,6 +30,8 @@ export type ConversionWheelProps = {
   anchor?: Point;
   /** Zero keeps the explicit press / right-click interaction. */
   hoverDelay?: number;
+  /** 1 for the usual size. */
+  scale?: number;
   /** Pointer events from outside the page: a held mouse button let go, or files dragged over or dropped. */
   external?: (handler: (kind: "over" | "drop" | "release", point: Point) => void) => () => void;
   /** The drawn parts, after each change, so the rest of the window can let clicks through. */
@@ -76,7 +78,8 @@ export function ConversionWheel(props: ConversionWheelProps) {
   const outside = useRef<(kind: "over" | "drop" | "release", point: Point) => void>(() => {});
   useLayoutEffect(() => props.external?.((kind, point) => outside.current(kind, point)), []);
 
-  const root = mainDial(view, anchor);
+  const scale = props.scale ?? 1;
+  const root = mainDial(view, anchor, scale);
   let dial = root;
   let parent: WheelItem | undefined;
   let choices = items;
@@ -88,7 +91,7 @@ export function ConversionWheel(props: ConversionWheelProps) {
     parent = choices.find(item => item.id === level.id && !item.disabled);
     if (!parent?.children?.length) break;
     choices = parent.children;
-    dial = childDial(view, dial, level.at, choices.length + 1, level.axis);
+    dial = childDial(view, dial, level.at, choices.length + 1, level.axis, scale);
   }
   const child = levels.length > 0;
   const menu = child ? [...choices, { id: "", label: labels.back }] : choices;

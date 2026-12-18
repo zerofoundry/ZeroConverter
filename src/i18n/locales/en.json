@@ -57,7 +57,14 @@
     "filesHint": "Point at a file and press the keys.",
     "clipboardHint": "Copy an image or a screenshot first.",
     "dragPressHint": "Press one key: Space, a letter, a digit or F1–F12. Backspace turns it off, Esc cancels.",
-    "fastJoke": "Brave. At this speed the wheel opens submenus before you have quite decided. If it starts reading your mind, 150 ms calms it down."
+    "fastJoke": "Brave. At this speed the wheel opens submenus before you have quite decided. If it starts reading your mind, 150 ms calms it down.",
+    "size": "Wheel size",
+    "sizes": {
+      "85": "Small",
+      "100": "Normal",
+      "115": "Large",
+      "130": "Extra large"
+    }
   },
   "common": {
     "cancel": "Cancel",

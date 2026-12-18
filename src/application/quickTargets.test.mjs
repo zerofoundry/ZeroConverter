@@ -59,6 +59,9 @@ test("200ms default, invalid layouts recover, pinning a used format swaps direct
   assert.equal(preferences().delay,200);
   assert.equal(preferences({delay:0}).delay,-1, "0 meant hold before v2");
   assert.equal(preferences({v:2,delay:0}).delay,0);
+  assert.equal(preferences().size,100);
+  assert.equal(preferences({size:130}).size,130);
+  assert.equal(preferences({size:500}).size,100, "unknown sizes fall back");
   assert.equal(preferences({v:2,delay:50}).delay,50);
   assert.equal(preferences({v:2,delay:-1}).delay,-1);
   assert.equal(preferences({v:2,delay:17}).delay,200);

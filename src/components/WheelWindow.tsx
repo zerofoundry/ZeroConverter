@@ -63,7 +63,7 @@ function WheelWindow() {
   if (choosing) return null;
   if (!model) return slow ? <button ref={pill} type="button" className="zc-wheel-loading" onClick={closeWheel}>{t("common.checking")}</button> : null;
   return <ConversionWheel title={model.title} subtitle={model.subtitle} items={model.items} anchor={model.anchor}
-    stacked={model.stacked} hoverDelay={model.prefs.delay < 0 ? 0 : Math.max(1, model.prefs.delay)} onShape={setWheelRegion}
+    stacked={model.stacked} scale={model.prefs.size / 100} hoverDelay={model.prefs.delay < 0 ? 0 : Math.max(1, model.prefs.delay)} onShape={setWheelRegion}
     external={handler => {
       const forward = (event: WheelPointer) => {
         if (event.kind !== "end") handler(event.kind, { x: event.x, y: event.y });

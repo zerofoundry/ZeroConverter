@@ -7,7 +7,9 @@ import { targetNeedsFfmpeg } from "./submission.mjs";
 export const defaultSlots = ["jpg", "webp", "avif", "pdf", "png"];
 // -1 opens submenus only on hold or right-click. 0 and 50 are for the impatient.
 export const delays = [0, 50, 150, 200, 300, 450, -1];
-export const defaultWheel = { v: 2, delay: 200, slots: defaultSlots, hints: true, animation: true };
+/** Wheel sizes in percent of the usual one. The window fits the largest with its submenus. */
+export const sizes = [85, 100, 115, 130];
+export const defaultWheel = { v: 2, delay: 200, slots: defaultSlots, hints: true, animation: true, size: 100 };
 // Directions for sound and video, fixed for now: the settings page arranges pictures.
 export const familySlots = { audio: ["mp3", "wav", "flac", "ogg", "opus"], video: ["mp4", "webm", "mkv", "gif", "mp3"] };
 export const wheelKey = "zc-wheel-preferences-v1";
@@ -21,6 +23,7 @@ export function preferences(input = {}) {
     slots: Array.isArray(slots) && slots.length === 5 && new Set(slots).size === 5 &&
       slots.every(s => typeof s === "string" && /^[a-z0-9]{1,12}$/.test(s)) ? slots : defaultSlots,
     hints: input?.hints !== false, animation: input?.animation !== false,
+    size: sizes.includes(input?.size) ? input.size : 100,
   };
 }
 

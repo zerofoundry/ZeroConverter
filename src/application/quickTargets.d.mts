@@ -11,7 +11,8 @@ export interface QuickTarget {
   disabled?: boolean;
 }
 /** delay: milliseconds before a submenu opens on hover; -1 only on hold or right-click. */
-export type WheelPreferences = { v?: number; delay:number; slots:string[]; hints:boolean; animation:boolean };
+export type WheelPreferences = { v?: number; delay:number; slots:string[]; hints:boolean; animation:boolean; size:number };
+export const sizes: number[];
 export const delays: number[];
 export const familySlots: Record<"audio" | "video", string[]>;
 export const wheelKey:string;

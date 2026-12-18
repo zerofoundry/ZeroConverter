@@ -57,7 +57,14 @@
     "filesHint": "Auf eine Datei zeigen und die Tasten drücken.",
     "clipboardHint": "Zuerst ein Bild oder einen Screenshot kopieren.",
     "dragPressHint": "Eine Taste drücken: Leertaste, Buchstabe, Ziffer oder F1–F12. Rücktaste schaltet aus, Esc bricht ab.",
-    "fastJoke": "Mutig. Bei diesem Tempo öffnet das Rad Untermenüs, bevor du dich ganz entschieden hast. Liest es deine Gedanken, beruhigen 150 ms es wieder."
+    "fastJoke": "Mutig. Bei diesem Tempo öffnet das Rad Untermenüs, bevor du dich ganz entschieden hast. Liest es deine Gedanken, beruhigen 150 ms es wieder.",
+    "size": "Größe des Rads",
+    "sizes": {
+      "85": "Klein",
+      "100": "Normal",
+      "115": "Groß",
+      "130": "Sehr groß"
+    }
   },
   "common": {
     "cancel": "Abbrechen",

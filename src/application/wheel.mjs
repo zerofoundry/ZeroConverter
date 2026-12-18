@@ -10,8 +10,9 @@ export function sameRest(start, index, point) {
 }
 
 // CSS pixels throughout, including fractional display scales. Keep space for the hint.
-export function mainDial({ width, height }, anchor) {
-  const size = Math.max(1, Math.min(314, width - 16, height - 56));
+// `scale`: the size chosen in Settings, 1 for the usual wheel.
+export function mainDial({ width, height }, anchor, scale = 1) {
+  const size = Math.max(1, Math.min(314 * scale, width - 16, height - 56));
   const margin = size / 2 + 8;
   return {
     x: clamp(anchor?.x ?? width / 2, margin, width - margin),
@@ -22,13 +23,13 @@ export function mainDial({ width, height }, anchor) {
 
 // Keep the pointer at the origin, even where the circle would be clipped.
 // In that case fan inward. Give the card pointing toward the parent to Back.
-export function childDial({ width, height }, parent, origin, count, axis) {
+export function childDial({ width, height }, parent, origin, count, axis, scale = 1) {
   const { x, y } = origin;
   const back = angle(parent.x - x, parent.y - y);
   // The origin follows the pointer. Labels follow the learned parent axis.
   // The actual approach vector is still available for retracing the gesture.
-  const dial = { x, y, size: 268, back: axis ?? back, incoming: back, cards: null };
-  if (Math.min(x, y, width - x, height - y) >= 134) return dial;
+  const dial = { x, y, size: 268 * scale, back: axis ?? back, incoming: back, cards: null };
+  if (Math.min(x, y, width - x, height - y) >= dial.size / 2) return dial;
 
   const side = x < width / 2 ? 1 : -1;
   const pitch = Math.min(55, (height - 16) / count);

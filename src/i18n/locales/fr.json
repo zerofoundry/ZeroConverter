@@ -57,7 +57,14 @@
     "filesHint": "Pointez un fichier et appuyez sur les touches.",
     "clipboardHint": "Copiez d’abord une image ou une capture.",
     "dragPressHint": "Appuyez sur une touche : Espace, une lettre, un chiffre ou F1–F12. Retour arrière désactive, Échap annule.",
-    "fastJoke": "Audacieux. À cette vitesse, la roue ouvre les sous-menus avant que vous ayez vraiment décidé. Si elle lit dans vos pensées, 150 ms la calment."
+    "fastJoke": "Audacieux. À cette vitesse, la roue ouvre les sous-menus avant que vous ayez vraiment décidé. Si elle lit dans vos pensées, 150 ms la calment.",
+    "size": "Taille de la roue",
+    "sizes": {
+      "85": "Petite",
+      "100": "Normale",
+      "115": "Grande",
+      "130": "Très grande"
+    }
   },
   "common": {
     "cancel": "Annuler",
