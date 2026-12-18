@@ -42,6 +42,20 @@ export function notifyQueue() {
 
 export type WheelDocument = { inputs: string[]; action: PdfAction; format?: string };
 
+/** The files under a mouse press or drag cannot be converted: not our business. */
+export class NothingToConvert extends Error {
+  constructor(public quiet: boolean) {
+    super("Nothing to convert");
+  }
+}
+
+/** Closes a wheel that could not load. A notice, unless the press was not aimed at the wheel. */
+export function giveUp(error: unknown) {
+  void wheelGateway.log(String(error)).catch(() => {});
+  if (error instanceof NothingToConvert && error.quiet) closeWheel();
+  else void failWheel();
+}
+
 export async function failWheel() {
   try {
     await receiptGateway.show({ tone: "warning", title: "ZeroConverter", body: i18n.t("native.wheel.unavailable") });
@@ -137,7 +151,7 @@ export function fullWheelWindow() {
 export const focusWheel = () => void windowChrome.focus().catch(() => {});
 
 export async function loadWheel() {
-  const [paths, clipboard, [x,y], , drag] = await converterClient.wheelSource();
+  const [paths, clipboard, [x,y], , drag, quiet] = await converterClient.wheelSource();
   const prefs = loadPreferences();
   if (!clipboard && onlyPdfs(paths)) {
     const pdf = await pdfCapabilities();
@@ -157,7 +171,7 @@ export async function loadWheel() {
     } else if (paths.length <= pdf.max_files) {
       add("merge", "1 PDF");
     }
-    if (!items.length) throw new Error("No PDF reader");
+    if (!items.length) throw new NothingToConvert(quiet);
     return { items, prefs, anchor: { x, y }, drag, title: paths.length === 1 ? fileName(paths[0]) :
       i18n.t("common.fileCount",{count:paths.length}), subtitle:"PDF", stacked: paths.length > 1,
       document: (id:string) => actions.get(id), run: async () => { throw new Error("Unknown document action"); } };
@@ -173,7 +187,7 @@ export async function loadWheel() {
     balanced: i18n.t("wheel.balanced"), small: i18n.t("wheel.small"),
   };
   const { items, actions } = quickTargets(caps, files, clipboard, i18n.t("wheel.more"), i18n.t("wheel.exact"),prefs,descriptions);
-  if (!items.length) throw new Error("No common target");
+  if (!items.length) throw new NothingToConvert(quiet);
   const large = files.filter(f => f.size_bytes > LARGE_INPUT_BYTES);
   return {
     items,

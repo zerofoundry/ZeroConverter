@@ -146,11 +146,18 @@ pub async fn wheel_region(
     }
 }
 
+/// Why a wheel page gave up, for the diagnostics log (ZC_DEBUG_RENAME).
+#[tauri::command]
+pub fn wheel_log(message: String) {
+    let short: String = message.chars().take(300).collect();
+    crate::rename_convert::debug(&format!("wheel page: {short}"));
+}
+
 /// Runs off the main thread, so the wheel never waits behind other windows.
 #[tauri::command]
 pub async fn wheel_source(
     window: WebviewWindow,
-) -> Result<(Vec<String>, bool, [f64; 2], u64, bool), String> {
+) -> Result<(Vec<String>, bool, [f64; 2], u64, bool, bool), String> {
     #[cfg(windows)]
     {
         let current = crate::wheel::CURRENT.lock().map_err(|_| "busy")?;
@@ -168,6 +175,7 @@ pub async fn wheel_source(
             session.anchor,
             session.opened,
             session.drag,
+            session.quiet,
         ))
     }
     #[cfg(not(windows))]

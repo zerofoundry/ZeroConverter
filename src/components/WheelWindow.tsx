@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { closeWheel, failWheel, focusWheel, fullWheelWindow, setWheelRegion, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
+import { closeWheel, failWheel, focusWheel, giveUp, fullWheelWindow, setWheelRegion, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
 import { PdfDialog } from "./PdfDialog";
 import { ConversionWheel } from "./wheel/ConversionWheel";
 
@@ -37,7 +37,7 @@ function WheelWindow() {
         if (request) setDocument(request);
         else setModel(result);
       }
-    }, () => { if (live) void failWheel(); });
+    }, error => { if (live) giveUp(error); });
     return () => {
       live = false;
       window.removeEventListener("blur", cancel);

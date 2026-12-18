@@ -46,6 +46,9 @@ pub(crate) struct Session {
     pub opened: u64,
     /// Opened during a drag: the files arrive by dropping them on a format.
     pub drag: bool,
+    /// Opened by the mouse button or a drag: a file that cannot be converted
+    /// closes the wheel without a notice, since the press was not aimed at us.
+    pub quiet: bool,
     /// Window origin in screen pixels and its scale, to place pointer events.
     pub origin: (i32, i32),
     pub scale: f64,
@@ -717,6 +720,7 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
         label: LABEL.into(),
         opened,
         drag,
+        quiet,
         origin: (position.x, position.y),
         scale,
         anchor: [
