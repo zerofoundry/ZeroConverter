@@ -157,11 +157,35 @@ let revealing = 0;
 /** The opening this page is drawing. */
 let current = 0;
 
-/** A dialog needs the whole window. */
-export function fullWheelWindow() {
-  lastRegion = "";
-  revealing++;
-  void wheelGateway.region(null, current).catch(() => {});
+/**
+ * A dialog shows only itself, with its round corners. The whole window would
+ * lose its see-through background: black around the dialog, and at times the
+ * window's own title.
+ */
+export function watchDialogRegion(dialog: Element): () => void {
+  const update = () => {
+    // Layout box, without the opening animation's small move and scale.
+    const b = dialog instanceof HTMLElement
+      ? new DOMRect(dialog.offsetLeft, dialog.offsetTop, dialog.offsetWidth, dialog.offsetHeight)
+      : dialog.getBoundingClientRect();
+    if (!b.width || !b.height) return;
+    const r = Math.min(parseFloat(getComputedStyle(dialog).borderTopLeftRadius) || 0, b.width / 2, b.height / 2);
+    const d = r * 2;
+    setWheelRegion([
+      { round: false, rect: new DOMRect(b.left + r, b.top, b.width - d, b.height) },
+      { round: false, rect: new DOMRect(b.left, b.top + r, b.width, b.height - d) },
+      ...(r > 0 ? [
+        { round: true, rect: new DOMRect(b.left, b.top, d, d) },
+        { round: true, rect: new DOMRect(b.right - d, b.top, d, d) },
+        { round: true, rect: new DOMRect(b.left, b.bottom - d, d, d) },
+        { round: true, rect: new DOMRect(b.right - d, b.bottom - d, d, d) },
+      ] : []),
+    ]);
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(dialog);
+  update();
+  return () => observer.disconnect();
 }
 
 /** A wheel opened during a drag never had focus. A dialog after the drop needs it. */

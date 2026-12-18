@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { closeWheel, failWheel, focusWheel, giveUp, fullWheelWindow, setWheelRegion, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
+import { closeWheel, failWheel, focusWheel, giveUp, setWheelRegion, watchDialogRegion, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
 import { PdfDialog } from "./PdfDialog";
 import { ConversionWheel } from "./wheel/ConversionWheel";
 
@@ -43,8 +43,11 @@ function WheelWindow() {
       window.removeEventListener("blur", cancel);
     };
   }, []);
-  // A dialog needs the whole window again.
-  useEffect(() => { if (document) fullWheelWindow(); }, [document]);
+  // A dialog shows itself and nothing around it.
+  useLayoutEffect(() => {
+    const dialog = document && window.document.querySelector("dialog.zc-dialog");
+    return dialog ? watchDialogRegion(dialog) : undefined;
+  }, [document]);
   // Most wheels load within a few frames: say "Checking" only for a slow one.
   const [slow, setSlow] = useState(false);
   const pill = useRef<HTMLButtonElement>(null);

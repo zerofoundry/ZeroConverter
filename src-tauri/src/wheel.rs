@@ -166,6 +166,9 @@ fn window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
                     .ok();
             if let Some(Ok(hwnd)) = made.as_ref().map(|w| w.hwnd()) {
                 HWND_RAW.store(hwnd.0 as isize, Ordering::Release);
+                // Nothing shows until the page reports what it drew. A new
+                // window would otherwise show all of itself on its first opening.
+                set_region(Some(&[]));
             }
             BUILDING.store(false, Ordering::Release);
             return made;
