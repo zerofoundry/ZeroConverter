@@ -194,7 +194,7 @@ export function watchDialogRegion(dialog: Element): () => void {
 export const focusWheel = () => void windowChrome.focus().catch(() => {});
 
 export async function loadWheel() {
-  const { paths: captured, hit, clipboard, anchor: [x, y], drag, quiet } = await converterClient.wheelSource();
+  const { paths: captured, hit, clipboard, anchor: [x, y], drag, quiet, folder: shown } = await converterClient.wheelSource();
   // A PDF under the pointer in a mixed selection is what was meant, as below.
   let paths = hit && !onlyPdfs(captured) && onlyPdfs([hit]) ? [hit] : captured;
   const prefs = loadPreferences();
@@ -264,7 +264,9 @@ export async function loadWheel() {
           : i18n.t("dialog.largeMany",{count:large.length,size});
         if (!await confirmAction(i18n.t("dialog.largeWarning",{what}),i18n.t("dialog.largeTitle"),i18n.t("rail.convert"),i18n.t("common.cancel"))) return;
       }
-      const folder = clipboard ? await pickOutputDirectory(i18n.t("dialog.selectOutput")) : null;
+      // A clipboard picture goes to the folder Alt+V was pressed in; only a
+      // view with no folder on disk asks where.
+      const folder = clipboard ? shown || await pickOutputDirectory(i18n.t("dialog.selectOutput")) : null;
       if (clipboard && !folder) return;
       await converterClient.wheelSubmit(files.map(file => ({
         ...action.options,

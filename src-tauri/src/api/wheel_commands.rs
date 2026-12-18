@@ -176,6 +176,8 @@ pub struct WheelSourceDto {
     pub opened: u64,
     pub drag: bool,
     pub quiet: bool,
+    /// The folder a clipboard picture goes to, when Alt+V was pressed in one.
+    pub folder: Option<String>,
 }
 
 /// Runs off the main thread, so the wheel never waits behind other windows.
@@ -197,6 +199,7 @@ pub async fn wheel_source(window: WebviewWindow) -> Result<WheelSourceDto, Strin
             opened: session.opened,
             drag: session.drag,
             quiet: session.quiet,
+            folder: session.folder.as_ref().map(text),
         })
     }
     #[cfg(not(windows))]

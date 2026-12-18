@@ -57,6 +57,8 @@ pub(crate) struct Session {
     pub anchor: [f64; 2],
     pub paths: Vec<PathBuf>,
     pub snapshot: Option<wheel_clipboard::Snapshot>,
+    /// Where a clipboard picture is saved: the folder Alt+V was pressed in.
+    pub folder: Option<PathBuf>,
 }
 pub(crate) static CURRENT: Mutex<Option<Session>> = Mutex::new(None);
 
@@ -667,14 +669,20 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
     let drag = matches!(trigger, Trigger::Drag { .. });
     let quiet = matches!(trigger, Trigger::Button { .. } | Trigger::Drag { .. });
     let over_shell = wheel_selection::over_shell(source_x, source_y);
+    // The clipboard wheel belongs to Explorer and the desktop. Anywhere else
+    // the shortcut is the program's own, picture or not.
+    let folder = if clipboard {
+        wheel_selection::front_folder().map_err(|reason| {
+            debug(&format!("wheel: clipboard key outside Explorer: {reason}"));
+            Refused::Elsewhere
+        })?
+    } else {
+        None
+    };
     let snapshot = if clipboard {
         Some(wheel_clipboard::capture().map_err(|reason| {
             debug(&format!("wheel: no clipboard image: {reason}"));
-            if over_shell {
-                Refused::Because("wheel.noImage")
-            } else {
-                Refused::Elsewhere
-            }
+            Refused::Because("wheel.noImage")
         })?)
     } else if over_shell {
         None
@@ -737,6 +745,7 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
         ],
         paths,
         snapshot,
+        folder,
     });
     let hwnd = HWND_RAW.load(Ordering::Acquire);
     if drag && hwnd != 0 {

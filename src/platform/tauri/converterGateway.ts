@@ -54,6 +54,8 @@ export interface WheelSource {
   opened: number;
   drag: boolean;
   quiet: boolean;
+  /** The folder a clipboard picture goes to, when Alt+V was pressed in one. */
+  folder?: string | null;
 }
 
 export const converterGateway = {

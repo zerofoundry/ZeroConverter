@@ -12,7 +12,7 @@ As a kid I renamed a video to `.mp3` and waited for it to become a song. ZeroCon
 - **Rename to convert:** `photo.png` → `photo.webp`, `texture.png` → `texture.dds`, `song.wav` → `song.mp3`.
 - **Whole folders:** rename a folder to `Album.jpg` and every file inside is converted. The folder keeps its name.
 - **Auto-convert folders:** rename a folder to `Inbox.webp!` (or add one in Settings › Auto-convert) and every compatible file copied, moved or saved into it converts automatically.
-- **Conversion wheel:** over a file in Explorer or on the desktop, click the middle mouse button (or press `Alt+Q`, or press Space while dragging) and pick a format. `Alt+V` does the same for an image on the clipboard.
+- **Conversion wheel:** over a file in Explorer or on the desktop, click the middle mouse button (or press `Alt+Q`, or press Space while dragging) and pick a format. `Alt+V` in a folder or on the desktop does the same for an image on the clipboard.
 - **PDF tools:** pages to images, images to one PDF, merge, extract pages or text, reduce the size.
 - **Little extras in the name:** `photo.jpg@1080` resizes, `photo.webp&` keeps the original (or sends it to the Recycle Bin when **Keep the original file** is on in Settings), `photo.webp+` asks for quality first.
 - **An app window too:** drop in a pile of files, pick a format, watch the queue.
@@ -94,7 +94,7 @@ Each of these can be turned off or changed (the back or forward side button, ano
 - **Choose:** click a format, or drag towards it and let go.
 - **More options:** pause on a format, hold it or right-click it. The submenu opens at the pointer. Pull back the way you came to return, or click the middle for the default.
 - **Several files:** point at one of the selected files and the whole selection is converted. Any other file is converted on its own.
-- **Clipboard:** `Alt+V` converts a copied image or a screenshot and asks where to save it.
+- **Clipboard:** `Alt+V` in an Explorer folder or on the desktop converts a copied image or a screenshot and saves it there. Other programs keep their own `Alt+V`.
 
 Originals stay and existing files are never replaced. Files on network drives are not supported by the wheel.
 

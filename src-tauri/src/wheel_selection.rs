@@ -97,6 +97,38 @@ pub(crate) fn over_shell(x: i32, y: i32) -> bool {
     source(POINT { x, y }).is_ok()
 }
 
+/// The folder shown by the Explorer window or desktop in front, for the
+/// clipboard wheel. Err when another program is in front: its keys are its
+/// own. None for a view with no folder on disk, such as a library or search.
+pub(crate) fn front_folder() -> Result<Option<PathBuf>> {
+    let _apartment = Apartment::init()?;
+    // SAFETY: the window handles are only passed back to Win32, and all
+    // Shell interfaces stay in this thread's apartment.
+    unsafe {
+        let top = GetForegroundWindow();
+        let mut buf = [0; 128];
+        let len = GetClassNameW(top, &mut buf) as usize;
+        let tab = match String::from_utf16_lossy(&buf[..len]).as_str() {
+            "Progman" | "WorkerW" => None,
+            "CabinetWClass" | "ExploreWClass" => Some(active_tab(top)?),
+            _ => return Err("outside_explorer"),
+        };
+        let origin = Source {
+            top,
+            tab,
+            focus: HWND::default(),
+        };
+        let shell = services(|s| Ok(s.shell.clone()))?;
+        let active = if tab.is_some() {
+            explorer(&shell, origin)?
+        } else {
+            desktop(&shell)?
+        };
+        let folder: IFolderView2 = active.cast().map_err(|_| "folder_view")?;
+        Ok(folder_dir(&folder).filter(|dir| dir.is_dir()))
+    }
+}
+
 /// Call on a worker thread. Only paths leave the COM apartment, never interfaces.
 /// This is a selection snapshot, not permission to skip the engine's input checks.
 pub(crate) fn capture(x: i32, y: i32) -> Result<Captured> {
