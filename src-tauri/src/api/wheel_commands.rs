@@ -6,8 +6,11 @@ use tauri::{AppHandle, State, WebviewWindow};
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct WheelShortcutsDto {
     pub enabled: bool,
+    /// Empty turns a trigger off.
     pub files: String,
     pub clipboard: String,
+    pub mouse: String,
+    pub drag: String,
 }
 
 #[derive(serde::Serialize)]
@@ -26,6 +29,8 @@ fn status(app: &AppHandle, held: [bool; 2]) -> WheelStatusDto {
             enabled: s.wheel,
             files: s.wheel_files,
             clipboard: s.wheel_clipboard,
+            mouse: s.wheel_mouse,
+            drag: s.wheel_drag_key,
         },
         files_ok: held[0],
         clipboard_ok: held[1],
@@ -57,8 +62,10 @@ pub async fn wheel_configure(
     {
         let invalid = [&shortcuts.files, &shortcuts.clipboard]
             .into_iter()
-            .any(|keys| crate::wheel::parse(keys).is_none());
-        if invalid || shortcuts.files == shortcuts.clipboard {
+            .any(|keys| !keys.is_empty() && crate::wheel::parse(keys).is_none())
+            || crate::wheel_input::parse_button(&shortcuts.mouse).is_none()
+            || crate::wheel_input::parse_drag_key(&shortcuts.drag).is_none();
+        if invalid || (!shortcuts.files.is_empty() && shortcuts.files == shortcuts.clipboard) {
             return Err(crate::i18n::tr("wheel.conflict", &[]));
         }
         tokio::task::spawn_blocking(move || {
@@ -66,6 +73,8 @@ pub async fn wheel_configure(
                 s.wheel = shortcuts.enabled;
                 s.wheel_files = shortcuts.files;
                 s.wheel_clipboard = shortcuts.clipboard;
+                s.wheel_mouse = shortcuts.mouse;
+                s.wheel_drag_key = shortcuts.drag;
             })?;
             let held = crate::wheel::apply(&app, &crate::settings::load(&app));
             crate::tray::refresh(&app);
@@ -100,7 +109,7 @@ pub async fn wheel_suspend(suspended: bool) -> Result<(), String> {
 #[tauri::command]
 pub async fn wheel_source(
     window: WebviewWindow,
-) -> Result<(Vec<String>, bool, [f64; 2], u64), String> {
+) -> Result<(Vec<String>, bool, [f64; 2], u64, bool), String> {
     #[cfg(windows)]
     {
         let current = crate::wheel::CURRENT.lock().map_err(|_| "busy")?;
@@ -117,6 +126,7 @@ pub async fn wheel_source(
             session.snapshot.is_some(),
             session.anchor,
             session.opened,
+            session.drag,
         ))
     }
     #[cfg(not(windows))]

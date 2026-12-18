@@ -39,6 +39,7 @@ export const windowChrome = {
   minimize: () => getCurrentWindow().minimize(),
   toggleMaximize: () => getCurrentWindow().toggleMaximize(),
   close: () => getCurrentWindow().close(),
+  focus: () => getCurrentWindow().setFocus(),
   isMaximized: () => getCurrentWindow().isMaximized(),
   onResized: (handler: () => void) => getCurrentWindow().onResized(handler),
   /** Interface scale, like browser zoom: 1 = 100%. */

@@ -30,6 +30,8 @@ export type ConversionWheelProps = {
   anchor?: Point;
   /** Zero keeps the explicit press / right-click interaction. */
   hoverDelay?: number;
+  /** Pointer events from outside the page: a held mouse button let go, or files dragged over or dropped. */
+  external?: (handler: (kind: "over" | "drop" | "release", point: Point) => void) => () => void;
   animation?: boolean;
 };
 
@@ -67,6 +69,8 @@ export function ConversionWheel(props: ConversionWheelProps) {
   const pointerBack = useRef(false);
   const callbacks = useRef(props);
   useLayoutEffect(() => { callbacks.current = props; });
+  const outside = useRef<(kind: "over" | "drop" | "release", point: Point) => void>(() => {});
+  useLayoutEffect(() => props.external?.((kind, point) => outside.current(kind, point)), []);
 
   const root = mainDial(view, anchor);
   let dial = root;
@@ -267,6 +271,23 @@ export function ConversionWheel(props: ConversionWheelProps) {
     if (index !== g.index) arm(g, index);
     else rest(index, point, true);
   }
+
+  // Behaves like hovering, and like letting go of a drag on that spot.
+  outside.current = (kind, point) => {
+    if (done.current) return;
+    const index = locate(dial, menu.length, point, true);
+    if (kind === "over") {
+      if (child && reversing(dial, menu.length, point)) { back(); return; }
+      setHot(index);
+      if (index !== returned.current) returned.current = -1;
+      if (index >= 0 && index !== returned.current) rest(index, point, false);
+      else stopRest();
+      return;
+    }
+    if (index >= 0) activate(index, point);
+    // Files dropped beside the formats: nothing to convert them to.
+    else if (kind === "drop") finish();
+  };
 
   function center(keyboard: boolean) {
     if (parent && hasDefault) finish(parent.id);

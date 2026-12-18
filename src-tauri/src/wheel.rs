@@ -1,11 +1,14 @@
-//! The conversion wheel's two global shortcuts and its window. No mouse hook
-//! and no clipboard monitoring. Keys pressed away from Explorer and the
-//! desktop are handed on to the program in front.
-use crate::{receipt, rename_convert::debug, settings, wheel_clipboard, wheel_selection};
+//! The conversion wheel: its triggers and its window. Two global shortcuts
+//! (files, clipboard), a mouse button and a key pressed while dragging. Keys
+//! and clicks away from Explorer and the desktop reach the program in front.
+//! No clipboard monitoring.
+use crate::{
+    receipt, rename_convert::debug, settings, wheel_clipboard, wheel_input, wheel_selection,
+};
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering},
         mpsc, Mutex,
     },
     time::{Duration, Instant},
@@ -15,7 +18,10 @@ use windows_sys::Win32::{
     Foundation::{POINT, RECT},
     Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST},
     UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
-    UI::WindowsAndMessaging::GetCursorPos,
+    UI::WindowsAndMessaging::{
+        GetCursorPos, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW,
+    },
 };
 use windows_sys::Win32::{
     System::{SystemInformation::GetTickCount64, Threading::GetCurrentThreadId},
@@ -35,6 +41,11 @@ use windows_sys::Win32::{
 pub(crate) struct Session {
     pub label: String,
     pub opened: u64,
+    /// Opened during a drag: the files arrive by dropping them on a format.
+    pub drag: bool,
+    /// Window origin in screen pixels and its scale, to place pointer events.
+    pub origin: (i32, i32),
+    pub scale: f64,
     pub anchor: [f64; 2],
     pub paths: Vec<PathBuf>,
     pub snapshot: Option<wheel_clipboard::Snapshot>,
@@ -116,6 +127,13 @@ const PAGE: &str = "index.html#/wheel";
 static BUILDING: AtomicBool = AtomicBool::new(false);
 /// Numbers each opening, so the page can tell a new one from the last.
 static OPENED: AtomicU64 = AtomicU64::new(0);
+/// The window's handle, kept when it is made, to show it during a drag
+/// without taking focus from Explorer.
+static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
+/// The wheel setting itself, apart from which triggers are on.
+static ENABLED: AtomicBool = AtomicBool::new(false);
+/// Mouse button and drag key, as `wheel_input` takes them.
+static INPUT: Mutex<(u32, u32)> = Mutex::new((0, 0));
 
 /// The wheel window, made now if it does not exist yet. Never two at once.
 fn window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
@@ -138,6 +156,9 @@ fn window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
                     .skip_taskbar(true)
                     .build()
                     .ok();
+            if let Some(Ok(hwnd)) = made.as_ref().map(|w| w.hwnd()) {
+                HWND_RAW.store(hwnd.0 as isize, Ordering::Release);
+            }
             BUILDING.store(false, Ordering::Release);
             return made;
         }
@@ -153,7 +174,7 @@ pub(crate) fn prepare(app: &AppHandle, wait: Duration) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(wait);
-        if locked(&WANTED).iter().any(Option::is_some) {
+        if ENABLED.load(Ordering::Acquire) {
             window(&app);
         }
     });
@@ -189,6 +210,17 @@ fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+fn input(s: &settings::Settings) -> (u32, u32) {
+    if s.wheel {
+        (
+            wheel_input::parse_button(&s.wheel_mouse).unwrap_or(0),
+            wheel_input::parse_drag_key(&s.wheel_drag_key).unwrap_or(0),
+        )
+    } else {
+        (0, 0)
+    }
+}
+
 fn wanted(s: &settings::Settings) -> Wanted {
     if s.wheel {
         [parse(&s.wheel_files), parse(&s.wheel_clipboard)]
@@ -200,6 +232,8 @@ fn wanted(s: &settings::Settings) -> Wanted {
 /// Starts the one thread that owns both registrations and their messages.
 pub(crate) fn start(app: &AppHandle, settings: &settings::Settings) {
     *locked(&WANTED) = wanted(settings);
+    *locked(&INPUT) = input(settings);
+    ENABLED.store(settings.wheel, Ordering::Release);
     let handle = app.clone();
     let started = std::thread::Builder::new()
         .name("zc-wheel".into())
@@ -217,6 +251,8 @@ pub(crate) fn apply(app: &AppHandle, settings: &settings::Settings) -> [bool; 2]
     // Saving ends a recording, whichever of the two calls arrives first.
     *locked(&SUSPENDED) = false;
     *locked(&WANTED) = wanted(settings);
+    *locked(&INPUT) = input(settings);
+    ENABLED.store(settings.wheel, Ordering::Release);
     if settings.wheel {
         prepare(app, Duration::ZERO);
     } else {
@@ -319,7 +355,23 @@ fn listen(app: &AppHandle) {
         Ordering::Release,
     );
     let mut keys = current();
+    let mut hooks = (0, 0);
+    let sync_hooks = |hooks: &mut (u32, u32)| {
+        let wanted = if *locked(&SUSPENDED) {
+            (0, 0)
+        } else {
+            *locked(&INPUT)
+        };
+        if wanted != *hooks {
+            *hooks = wanted;
+            // SAFETY: no arguments, no failure.
+            wheel_input::configure(unsafe { GetCurrentThreadId() }, wanted.0, wanted.1);
+        }
+    };
+    sync_hooks(&mut hooks);
     let mut passed_on: Option<Instant> = None;
+    // When the wheel button went down, while its wheel is open.
+    let mut pressed: Option<Instant> = None;
     // SAFETY: the loop owns the queue. Other messages belong to the COM
     // apartment that a selection capture opens on this thread.
     while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
@@ -327,6 +379,7 @@ fn listen(app: &AppHandle) {
             RELOAD => {
                 drop(keys);
                 keys = current();
+                sync_hooks(&mut hooks);
                 let held = keys.0.map(|k| k.is_some());
                 for reply in locked(&REPLIES).drain(..) {
                     let _ = reply.send(held);
@@ -342,8 +395,13 @@ fn listen(app: &AppHandle) {
                 if age > 250 || echo {
                     continue;
                 }
-                match open(app, index == 1) {
-                    Ok(()) => {}
+                let trigger = if index == 1 {
+                    Trigger::Clipboard
+                } else {
+                    Trigger::Key
+                };
+                match open(app, trigger) {
+                    Ok(()) => pressed = None,
                     Err(Refused::Elsewhere) => {
                         if let Some(shortcut) = keys.0[index] {
                             pass_on(index, shortcut);
@@ -352,6 +410,36 @@ fn listen(app: &AppHandle) {
                     }
                     Err(Refused::Because(code)) => warning(app, code),
                 }
+            }
+            wheel_input::BUTTON_DOWN => {
+                let (x, y) = wheel_input::unpack(msg.lParam);
+                pressed = None;
+                match open(app, Trigger::Button { x, y }) {
+                    Ok(()) => pressed = Some(Instant::now()),
+                    // Not a file: Explorer gets its click after all.
+                    Err(_) => wheel_input::hand_back(),
+                }
+            }
+            wheel_input::BUTTON_UP => {
+                // Held, moved and let go: choose what is under the pointer.
+                // A quick click leaves the wheel open for a normal click.
+                if pressed
+                    .take()
+                    .is_some_and(|at| at.elapsed() >= Duration::from_millis(250))
+                {
+                    let (x, y) = wheel_input::unpack(msg.lParam);
+                    pointer(app, "release", x, y);
+                }
+            }
+            wheel_input::DRAG_KEY_DOWN => {
+                let (x, y) = wheel_input::unpack(msg.lParam);
+                if let Err(Refused::Because(code)) = open(app, Trigger::Drag { x, y }) {
+                    debug(&format!("wheel: drag not opened: {code}"));
+                }
+            }
+            wheel_input::DRAG_END => {
+                let (x, y) = wheel_input::unpack(msg.lParam);
+                pointer(app, "end", x, y);
             }
             _ => unsafe {
                 TranslateMessage(&msg);
@@ -438,7 +526,47 @@ fn monitor_at(x: i32, y: i32) -> Option<(RECT, f64)> {
     }
 }
 
-fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
+/// What opened the wheel.
+#[derive(Clone, Copy)]
+enum Trigger {
+    /// The files shortcut: the file under the pointer.
+    Key,
+    Clipboard,
+    /// The wheel button, pressed at this point.
+    Button {
+        x: i32,
+        y: i32,
+    },
+    /// The drag key, during a drag that started at this point.
+    Drag {
+        x: i32,
+        y: i32,
+    },
+}
+
+/// Sends a pointer event in the window's own coordinates.
+fn pointer(app: &AppHandle, kind: &str, x: i32, y: i32) {
+    let place = locked(&CURRENT)
+        .as_ref()
+        .map(|s| (s.origin, s.scale, s.drag));
+    let Some(((left, top), scale, drag)) = place else {
+        return;
+    };
+    if kind == "end" && !drag {
+        return;
+    }
+    if let Some(window) = tauri::Manager::get_webview_window(app, LABEL) {
+        let at = [f64::from(x - left) / scale, f64::from(y - top) / scale];
+        let _ = tauri::Emitter::emit_to(
+            &window,
+            LABEL,
+            "wheel://pointer",
+            serde_json::json!({ "kind": kind, "x": at[0], "y": at[1] }),
+        );
+    }
+}
+
+fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
     const ERROR: &str = "wheel.unavailable";
     let started = Instant::now();
     let mut cursor = POINT { x: 0, y: 0 };
@@ -446,8 +574,20 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
     if unsafe { GetCursorPos(&mut cursor) } == 0 {
         return Err(ERROR.into());
     }
-    let (x, y) = (cursor.x, cursor.y);
-    let over_shell = wheel_selection::over_shell(x, y);
+    // The wheel opens at the pointer. The files come from where the press
+    // or the drag began.
+    let (x, y) = match trigger {
+        Trigger::Button { x, y } => (x, y),
+        _ => (cursor.x, cursor.y),
+    };
+    let (source_x, source_y) = match trigger {
+        Trigger::Drag { x, y } => (x, y),
+        _ => (x, y),
+    };
+    let clipboard = matches!(trigger, Trigger::Clipboard);
+    let drag = matches!(trigger, Trigger::Drag { .. });
+    let quiet = matches!(trigger, Trigger::Button { .. } | Trigger::Drag { .. });
+    let over_shell = wheel_selection::over_shell(source_x, source_y);
     let snapshot = if clipboard {
         Some(wheel_clipboard::capture().map_err(|reason| {
             debug(&format!("wheel: no clipboard image: {reason}"));
@@ -464,9 +604,16 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
     };
     let paths = match &snapshot {
         Some(s) => vec![s.path().to_owned()],
-        None => wheel_selection::capture(x, y).map_err(|reason| {
-            debug(&format!("wheel: no file at {x},{y}: {reason}"));
-            "wheel.noSelection"
+        None => wheel_selection::capture(source_x, source_y).map_err(|reason| {
+            debug(&format!(
+                "wheel: no file at {source_x},{source_y}: {reason}"
+            ));
+            // A click or drag that was not about a file is left alone.
+            if quiet {
+                Refused::Elsewhere
+            } else {
+                Refused::Because("wheel.noSelection")
+            }
         })?,
     };
     if paths.is_empty() || paths.iter().any(|p| p.to_str().is_none()) {
@@ -489,6 +636,9 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
     *CURRENT.lock().map_err(|_| ERROR)? = Some(Session {
         label: LABEL.into(),
         opened,
+        drag,
+        origin: (position.x, position.y),
+        scale,
         anchor: [
             f64::from(x - position.x) / scale,
             f64::from(y - position.y) / scale,
@@ -496,6 +646,33 @@ fn open(app: &AppHandle, clipboard: bool) -> Result<(), Refused> {
         paths,
         snapshot,
     });
+    let hwnd = HWND_RAW.load(Ordering::Acquire);
+    if drag && hwnd != 0 {
+        // Show without taking focus: Explorer is in the middle of a drag.
+        // Asynchronous, so this thread never waits for the main thread.
+        let shown = tauri::Emitter::emit_to(&window, LABEL, "wheel://open", opened).is_ok()
+            // SAFETY: the handle belongs to our own live window.
+            && unsafe {
+                SetWindowPos(
+                    hwnd as _,
+                    HWND_TOPMOST,
+                    position.x,
+                    position.y,
+                    w,
+                    h,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS,
+                )
+            } != 0;
+        if !shown {
+            discard(LABEL);
+            return Err(ERROR.into());
+        }
+        debug(&format!(
+            "wheel: shown for a drag after {:?}",
+            started.elapsed()
+        ));
+        return Ok(());
+    }
     // Each of these only posts a message, so none waits for the main thread.
     let result = window
         .set_position(position)

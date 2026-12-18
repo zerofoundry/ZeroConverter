@@ -6,6 +6,14 @@ function keyName(code) {
   return "";
 }
 
+/** "Space", a letter, a digit or a function key alone: the key pressed while
+ * dragging. Shift, Ctrl and Alt already mean move, copy and shortcut there. */
+export function dragKeyOf(event) {
+  if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return "";
+  if (event.keyCode === 32) return "Space";
+  return keyName(event.keyCode);
+}
+
 /** "Alt+Q" for a usable combination, otherwise an empty string. */
 export function shortcutOf(event) {
   const key = keyName(event.keyCode);

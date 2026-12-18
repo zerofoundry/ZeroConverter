@@ -75,6 +75,10 @@ pub struct Settings {
     pub wheel_files: String,
     /// "Alt+V": opens the wheel for the image on the clipboard.
     pub wheel_clipboard: String,
+    /// "middle", "x1" or "x2": press it over a file. Empty for none.
+    pub wheel_mouse: String,
+    /// "Space" by default: press it while dragging files. Empty for none.
+    pub wheel_drag_key: String,
     /// The "still running in the tray" hint was shown once.
     pub tray_hint_shown: bool,
     /// Desktop notification cards.
@@ -103,6 +107,8 @@ impl Default for Settings {
             wheel: true,
             wheel_files: "Alt+Q".into(),
             wheel_clipboard: "Alt+V".into(),
+            wheel_mouse: "middle".into(),
+            wheel_drag_key: "Space".into(),
             tray_hint_shown: false,
             notify: true,
             notify_sound: true,

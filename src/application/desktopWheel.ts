@@ -6,7 +6,8 @@ import { confirmAction, pickOutputDirectory } from "../platform/tauri/dialogGate
 import { windowChrome } from "../platform/tauri/windowGateway";
 import { receiptGateway } from "../platform/tauri/receiptGateway";
 import { pdfGateway } from "../platform/tauri/pdfGateway";
-import { wheelGateway } from "../platform/tauri/wheelGateway";
+import { wheelGateway, type WheelPointer } from "../platform/tauri/wheelGateway";
+export type { WheelPointer };
 import { onlyPdfs, fileName } from "./usePdfTools";
 import type { PdfAction } from "./pdfTypes";
 import type { QuickTarget } from "./quickTargets.mjs";
@@ -81,8 +82,25 @@ export function withinTime<T>(work: Promise<T>, ms = 4000): Promise<T> {
   return Promise.race([work, new Promise<T>((_, fail) => setTimeout(() => fail(new Error("Wheel timed out")), ms))]);
 }
 
+/** Pointer events for the open wheel. Returns a function that stops them. */
+export function watchPointer(handler: (event: WheelPointer) => void): () => void {
+  let live = true;
+  let stop: (() => void) | undefined;
+  void wheelGateway.onPointer(handler).then(unlisten => {
+    if (live) stop = unlisten;
+    else unlisten();
+  });
+  return () => {
+    live = false;
+    stop?.();
+  };
+}
+
+/** A wheel opened during a drag never had focus. A dialog after the drop needs it. */
+export const focusWheel = () => void windowChrome.focus().catch(() => {});
+
 export async function loadWheel() {
-  const [paths, clipboard, [x,y]] = await converterClient.wheelSource();
+  const [paths, clipboard, [x,y], , drag] = await converterClient.wheelSource();
   const prefs = loadPreferences();
   if (!clipboard && onlyPdfs(paths)) {
     const pdf = await pdfCapabilities();
@@ -103,7 +121,7 @@ export async function loadWheel() {
       add("merge", "1 PDF");
     }
     if (!items.length) throw new Error("No PDF reader");
-    return { items, prefs, anchor: { x, y }, title: paths.length === 1 ? fileName(paths[0]) :
+    return { items, prefs, anchor: { x, y }, drag, title: paths.length === 1 ? fileName(paths[0]) :
       i18n.t("common.fileCount",{count:paths.length}), subtitle:"PDF", stacked: paths.length > 1,
       document: (id:string) => actions.get(id), run: async () => { throw new Error("Unknown document action"); } };
   }
@@ -123,7 +141,7 @@ export async function loadWheel() {
   return {
     items,
     prefs,
-    anchor: { x, y },
+    anchor: { x, y }, drag,
     title: clipboard ? i18n.t("wheel.clipboard") : files.length === 1 ? files[0].name : i18n.t("common.fileCount",{count:files.length}),
     subtitle: [...new Set(files.map(file => file.extension.toUpperCase()))].join(" · "),
     stacked: files.length > 1,

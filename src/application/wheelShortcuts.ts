@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { wheelGateway, type WheelShortcuts, type WheelStatus } from "../platform/tauri/wheelGateway";
 
 export type { WheelShortcuts };
-export type ShortcutSlot = "files" | "clipboard";
+export type ShortcutSlot = "files" | "clipboard" | "drag";
 
 /** The wheel's switch and its two global shortcuts, shared with the tray menu. */
 export function useWheelShortcuts() {
@@ -35,8 +35,8 @@ export function useWheelShortcuts() {
   const save = useCallback(
     (patch: Partial<WheelShortcuts>) => {
       if (!status) return;
-      const { enabled, files, clipboard } = { ...status, ...patch };
-      wheelGateway.configure({ enabled, files, clipboard }).then(
+      const { enabled, files, clipboard, mouse, drag } = { ...status, ...patch };
+      wheelGateway.configure({ enabled, files, clipboard, mouse, drag }).then(
         (next) => {
           setStatus(next);
           setError("");

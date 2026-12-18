@@ -25,6 +25,8 @@ mod wheel;
 #[cfg(windows)]
 mod wheel_clipboard;
 #[cfg(windows)]
+mod wheel_input;
+#[cfg(windows)]
 mod wheel_selection;
 
 pub struct AppState {

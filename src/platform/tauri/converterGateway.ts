@@ -45,7 +45,7 @@ function mapFfmpegStatus(raw: RawFfmpegStatus): FfmpegStatus {
  * Zero logic, only mapping to Tauri transport primitives.
  */
 export const converterGateway = {
-  wheelSource: () => transportInvoke<[string[], boolean, [number,number], number]>("wheel_source"),
+  wheelSource: () => transportInvoke<[string[], boolean, [number,number], number, boolean]>("wheel_source"),
   wheelSubmit: (conversions: BatchItemRequest[]) =>
     transportInvoke<string[]>("wheel_submit", { request: { conversions } }),
   async getAppStatus() {

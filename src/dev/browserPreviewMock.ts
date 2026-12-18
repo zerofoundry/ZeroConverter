@@ -171,7 +171,7 @@ export function installBrowserPreviewMock() {
         return { enabled: true, sound: true, sound_id: "silver", volume: 80 };
       case "wheel_status":
       case "wheel_configure":
-        return { enabled: true, files: "Alt+Q", clipboard: "Alt+V", files_ok: true, clipboard_ok: false,
+        return { enabled: true, files: "Alt+Q", clipboard: "Alt+V", mouse: "middle", drag: "Space", files_ok: true, clipboard_ok: true,
           ...(args as { shortcuts?: object } | undefined)?.shortcuts };
       case "wheel_suspend":
         return null;

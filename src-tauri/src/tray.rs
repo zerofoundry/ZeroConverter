@@ -37,11 +37,15 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         CheckMenuItem::with_id(
             app,
             "wheel",
-            format!(
-                "{} ({})",
-                crate::i18n::tr("wheel.title", &[]),
-                saved.wheel_files
-            ),
+            if saved.wheel_files.is_empty() {
+                crate::i18n::tr("wheel.title", &[])
+            } else {
+                format!(
+                    "{} ({})",
+                    crate::i18n::tr("wheel.title", &[]),
+                    saved.wheel_files
+                )
+            },
             true,
             saved.wheel,
             None::<&str>,

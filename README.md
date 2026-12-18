@@ -12,7 +12,7 @@ As a kid I renamed a video to `.mp3` and waited for it to become a song. ZeroCon
 - **Rename to convert:** `photo.png` → `photo.webp`, `texture.png` → `texture.dds`, `song.wav` → `song.mp3`.
 - **Whole folders:** rename a folder to `Album.jpg` and every file inside is converted. The folder keeps its name.
 - **Auto-convert folders:** rename a folder to `Inbox.webp!` (or add one in Settings › Auto-convert) and every compatible file copied, moved or saved into it converts automatically.
-- **Conversion wheel:** point at a file in Explorer or on the desktop, press `Alt+Q` and pick a format. `Alt+V` does the same for an image on the clipboard.
+- **Conversion wheel:** over a file in Explorer or on the desktop, click the middle mouse button (or press `Alt+Q`, or press Space while dragging) and pick a format. `Alt+V` does the same for an image on the clipboard.
 - **PDF tools:** pages to images, images to one PDF, merge, extract pages or text, reduce the size.
 - **Little extras in the name:** `photo.jpg@1080` resizes, `photo.webp&` keeps the original (or sends it to the Recycle Bin when **Keep the original file** is on in Settings), `photo.webp+` asks for quality first.
 - **An app window too:** drop in a pile of files, pick a format, watch the queue.
@@ -83,14 +83,20 @@ FFmpeg is **not in the installer**. The first time you convert a video, ZeroConv
 
 ## Conversion wheel
 
-While ZeroConverter runs, also in the tray, point at a file in Explorer or on the desktop and press `Alt+Q`.
+While ZeroConverter runs, also in the tray, open it over a file in Explorer or on the desktop:
 
-- **Choose:** click a format, or drag towards it and let go. Once you know the direction you no longer need to look.
+- **Middle mouse button:** click it on a file, then click a format. Or hold it, move towards a format and let go. Once you know the direction you no longer need to look.
+- **While dragging:** drag files, press Space, and drop them on a format.
+- **Keyboard:** point at a file and press `Alt+Q`.
+
+Each of these can be turned off or changed (the back or forward side button, another key) in Settings › Conversion wheel. A middle click that is not on a file reaches Explorer as before.
+
+- **Choose:** click a format, or drag towards it and let go.
 - **More options:** pause on a format, hold it or right-click it. The submenu opens at the pointer. Pull back the way you came to return, or click the middle for the default.
 - **Several files:** point at one of the selected files and the whole selection is converted. Any other file is converted on its own.
 - **Clipboard:** `Alt+V` converts a copied image or a screenshot and asks where to save it.
 
-Originals stay and existing files are never replaced. Files on network drives are not supported by the wheel. Change the keys and directions, or turn it off, in Settings › Conversion wheel.
+Originals stay and existing files are never replaced. Files on network drives are not supported by the wheel.
 
 ## Rename to convert
 
