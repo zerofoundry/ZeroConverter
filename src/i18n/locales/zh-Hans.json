@@ -607,7 +607,7 @@
     "extract": "提取页面",
     "text": "提取文本",
     "compact": "减小文件大小",
-    "unavailable": "PDF 阅读器不可用。仍可从图像创建 PDF。",
+    "unavailable": "PDF 阅读器不可用。仍可从图片创建 PDF。",
     "sort": "按名称排序",
     "count": "共 {{total}} 页",
     "up": "上移 {{name}}",

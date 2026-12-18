@@ -18,7 +18,7 @@
   },
   "wheel": {
     "standard": "Padrão",
-    "high": "Alta",
+    "high": "Melhor qualidade",
     "balanced": "Equilibrada",
     "small": "Menor",
     "jpg": "Foto · sem transparência",
@@ -446,7 +446,7 @@
       "title": "Roda de conversão",
       "conflict": "Atalho indisponível. Escolha outra tecla.",
       "noImage": "Copie uma imagem e tente novamente.",
-      "noSelection": "Aponte para um arquivo local no Explorer ou na área de trabalho.",
+      "noSelection": "Aponte para um arquivo local no Explorador ou na área de trabalho.",
       "unavailable": "Não é possível converter esta seleção."
     },
     "tray": {
