@@ -639,6 +639,7 @@
     "mergeHint": "Selecione pelo menos dois PDFs. Marcadores, links, formulários e assinaturas podem ser perdidos.",
     "extractHint": "Salve as páginas selecionadas (por exemplo, 1,3-5) em um único PDF. Marcadores, links, formulários e assinaturas podem ser perdidos.",
     "textHint": "Extrai apenas a camada de texto, sem OCR.",
-    "compactHint": "A cópia só é salva se ficar menor, sem rasterizar as páginas. As assinaturas podem perder a validade."
+    "compactHint": "A cópia só é salva se ficar menor, sem rasterizar as páginas. As assinaturas podem perder a validade.",
+    "outOfRange": "Este PDF tem {{total}} páginas. Escolha páginas dentro desse intervalo."
   }
 }

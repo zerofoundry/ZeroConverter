@@ -630,6 +630,7 @@
     "mergeHint": "Select at least two PDFs. Bookmarks, links, forms and signatures may be lost.",
     "extractHint": "Save selected pages (e.g. 1,3-5) as a single PDF. Bookmarks, links, forms and signatures may be lost.",
     "textHint": "Extracts only the text layer. No OCR.",
-    "compactHint": "Saves a copy only if it’s smaller, without rasterizing pages. Signatures may become invalid."
+    "compactHint": "Saves a copy only if it’s smaller, without rasterizing pages. Signatures may become invalid.",
+    "outOfRange": "This PDF has {{total}} pages. Choose pages within that."
   }
 }

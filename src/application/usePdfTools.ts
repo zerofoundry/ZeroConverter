@@ -6,6 +6,9 @@ import type { PdfAction, PdfCapabilities, PdfInspection } from "./pdfTypes";
 import { formatSize } from "./converterStore";
 
 export const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
+/** Whether every page a range names exists in a document of `total` pages. */
+export const pagesFit = (pages: string, total: number | null | undefined) =>
+  !total || (pages.match(/\d+/g) ?? []).every(n => +n >= 1 && +n <= total);
 export const onlyPdfs = (paths: string[]) => paths.length > 0 && paths.every(p => /\.pdf$/i.test(p));
 
 export function usePdfTools(initial: string[], onSubmitted: (id: string) => void, locked?: PdfAction, output = "png") {
@@ -34,6 +37,7 @@ export function usePdfTools(initial: string[], onSubmitted: (id: string) => void
   const canSubmit = available && !!inspection && !busy && !wrongCount &&
     (action !== "merge" || inputs.length >= 2) &&
     (action !== "extract" || !!pages.trim()) &&
+    (!hasRange || pagesFit(pages, inspection?.page_count)) &&
     (!rendering || (Number.isInteger(+dpi) && +dpi >= 1 && +dpi <= 600));
 
   useEffect(() => {

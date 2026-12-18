@@ -639,6 +639,7 @@
     "mergeHint": "Sélectionnez au moins deux PDF. Les signets, liens, formulaires et signatures risquent d’être perdus.",
     "extractHint": "Enregistrez les pages sélectionnées (p. ex. 1,3-5) dans un seul PDF. Les signets, liens, formulaires et signatures risquent d’être perdus.",
     "textHint": "Seul le calque de texte est extrait, sans reconnaissance de caractères (OCR).",
-    "compactHint": "La copie est enregistrée uniquement si elle est plus légère, sans convertir les pages en images. Les signatures peuvent devenir invalides."
+    "compactHint": "La copie est enregistrée uniquement si elle est plus légère, sans convertir les pages en images. Les signatures peuvent devenir invalides.",
+    "outOfRange": "Ce PDF compte {{total}} pages. Choisissez des pages dans cette plage."
   }
 }

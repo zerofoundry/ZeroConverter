@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, FileDown, FileText, Files, Folder, Images, ListOrdered, Plus, Scissors, X } from "lucide-react";
-import { fileName, usePdfTools } from "../application/usePdfTools";
+import { fileName, pagesFit, usePdfTools } from "../application/usePdfTools";
 import type { PdfAction } from "../application/pdfTypes";
 
 const icons = { images: Images, render: Files, merge: ListOrdered, extract: Scissors, text: FileText, compact: FileDown };
@@ -79,7 +79,7 @@ export function PdfDialog({ initial, locked, format, dropRef, onClose, onSubmitt
                   onChange={e => p.setPages(e.target.value)} placeholder={p.action === "extract" ? "1, 3-5" : t("pdfTools.all")}/>
               </label>
               {p.rendering && <>
-                <select className={inputClass} aria-label={t("pdfTools.render")} value={p.format} onChange={e => p.setFormat(e.target.value)}>
+                <select className={inputClass} aria-label={t("inspector.format")} value={p.format} onChange={e => p.setFormat(e.target.value)}>
                   {p.caps?.render_formats.map(f => <option key={f} value={f}>{f.toUpperCase()}</option>)}
                 </select>
                 <label className="flex flex-col gap-1">DPI
@@ -89,13 +89,15 @@ export function PdfDialog({ initial, locked, format, dropRef, onClose, onSubmitt
             </div>}
           <div className="flex items-center gap-2">
             <button className="flex min-w-0 items-center gap-2 text-text-secondary hover:text-text-primary" title={p.folder || t("dialog.selectOutput")} onClick={p.destination}>
-              <Folder className="shrink-0" size={16}/><span className="truncate">{p.folder || t("pdfTools.beside")}</span>
+              <Folder className="shrink-0" size={16}/><span className="truncate">{p.folder || t(p.many ? "pdfTools.beside" : "inspector.nextToSource")}</span>
             </button>
             {p.folder && <button className="zc-icon-btn" onClick={p.resetFolder} aria-label={t("pdfTools.beside")}><X size={14}/></button>}
           </div>
           <p className="text-[12px] leading-relaxed text-text-secondary">{t(`pdfTools.${p.action}Hint`)}</p>
         </>}
-        {p.error && <p className="break-words text-[12px] text-text-primary" role="alert">{p.error}</p>}
+        {p.hasRange && !pagesFit(p.pages, p.inspection?.page_count) &&
+          <p className="text-[12px] text-danger" role="alert">{t("pdfTools.outOfRange", { total: p.inspection?.page_count })}</p>}
+        {p.error && <p className="break-words text-[12px] text-danger" role="alert">{p.error}</p>}
         <footer className="flex justify-end gap-2 border-t border-border-subtle pt-3">
           <button className="zc-btn zc-btn-ghost" onClick={onClose}>{t("common.cancel")}</button>
           <button className="zc-btn zc-btn-primary" disabled={!p.canSubmit} onClick={p.submit}>{t("rail.convert")}</button>
