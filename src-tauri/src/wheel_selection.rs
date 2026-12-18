@@ -1,11 +1,14 @@
 //! Snapshot a visible Shell item or focused selection before the wheel takes focus.
 //! Never fall back to another window, a hidden tab, a folder or the clipboard.
-use std::path::PathBuf;
+use std::{
+    os::windows::{ffi::OsStrExt, fs::MetadataExt},
+    path::{Path, PathBuf},
+};
 use windows::{
     core::{w, Interface, PCWSTR},
     Win32::{
         Foundation::{HWND, POINT},
-        Storage::FileSystem::GetDriveTypeW,
+        Storage::FileSystem::{GetDriveTypeW, FILE_FLAGS_AND_ATTRIBUTES},
         System::{
             Com::{
                 CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IDispatch,
@@ -268,7 +271,11 @@ unsafe fn path(item: IShellItem) -> Result<PathBuf> {
     // SIGDN_FILESYSPATH returns a COM task allocation. Copy before freeing, including on invalid UTF-16.
     let value = name.to_string();
     CoTaskMemFree(Some(name.0 as _));
-    let value = value.map_err(|_| "invalid_unicode")?;
+    local(value.map_err(|_| "invalid_unicode")?)
+}
+
+/// A path on a fixed or removable drive, never a network share.
+unsafe fn local(value: String) -> Result<PathBuf> {
     let bytes = value.as_bytes();
     if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || &bytes[1..3] != b":\\" {
         return Err("not_drive_path");
@@ -286,7 +293,7 @@ unsafe fn path(item: IShellItem) -> Result<PathBuf> {
 
 // The accessibility name is only a lookup key. Never build a path from it:
 // hidden extensions, virtual folders and duplicate names can make it ambiguous.
-unsafe fn hovered_name(view: HWND, point: POINT) -> Result<Option<String>> {
+unsafe fn hovered_name(view: HWND, point: POINT) -> Result<Option<Hovered>> {
     let under = WindowFromPoint(point);
     if under != view && !IsChild(view, under).as_bool() {
         return Err("outside_view");
@@ -310,7 +317,15 @@ unsafe fn hovered_name(view: HWND, point: POINT) -> Result<Option<String>> {
             if label.is_empty() {
                 return Err("empty_label");
             }
-            return String::from_utf16(&label).map(Some).map_err(|_| "unicode");
+            let label = String::from_utf16(&label).map_err(|_| "unicode")?;
+            // The type column, as Explorer shows it. Tells foo.png from foo.webp
+            // when extensions are hidden.
+            let kind = element
+                .CurrentItemType()
+                .ok()
+                .map(|t| t.to_string())
+                .filter(|t| !t.is_empty());
+            return Ok(Some(Hovered { label, kind }));
         }
         if control == UIA_ListControlTypeId || control == UIA_DataGridControlTypeId {
             return Ok(None);
@@ -320,7 +335,103 @@ unsafe fn hovered_name(view: HWND, point: POINT) -> Result<Option<String>> {
     Err("no_shell_item")
 }
 
-unsafe fn resolve_hover(folder: &IFolderView2, label: &str) -> Result<IShellItem> {
+struct Hovered {
+    label: String,
+    kind: Option<String>,
+}
+
+/// The file under the pointer. In a folder on disk the name is looked up
+/// there directly: asking Explorer for every item, twice, is slow in a folder
+/// like Downloads. Views that merge folders (the desktop, libraries, search)
+/// are asked item by item.
+unsafe fn resolve_hover(folder: &IFolderView2, hovered: &Hovered) -> Result<PathBuf> {
+    if let Some(dir) = folder_dir(folder) {
+        match pick(&dir, &hovered.label, hovered.kind.as_deref(), type_name) {
+            Err("no_match") => {}
+            found => return plain_file(found?),
+        }
+    }
+    path(scan(folder, &hovered.label)?)
+}
+
+/// The folder a view shows, when it is one folder on disk.
+unsafe fn folder_dir(folder: &IFolderView2) -> Option<PathBuf> {
+    let item: IShellItem = folder.GetFolder().ok()?;
+    let name = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+    let value = name.to_string();
+    CoTaskMemFree(Some(name.0 as _));
+    value.ok().map(PathBuf::from)
+}
+
+/// Shortcuts and folders are not converted, as in `path`.
+unsafe fn plain_file(found: PathBuf) -> Result<PathBuf> {
+    let meta = std::fs::symlink_metadata(&found).map_err(|_| "attributes")?;
+    let link = found
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| ["lnk", "url", "pif"].contains(&e.to_ascii_lowercase().as_str()));
+    if !meta.is_file() || link {
+        return Err("not_plain_file");
+    }
+    local(found.into_os_string().into_string().map_err(|_| "invalid_unicode")?)
+}
+
+/// Explorer shows `label`: the whole name, or the name without its extension
+/// when extensions are hidden. Hidden files and the type column settle a tie.
+fn pick(
+    dir: &Path,
+    label: &str,
+    kind: Option<&str>,
+    type_name: impl Fn(&Path) -> Option<String>,
+) -> Result<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(|_| "folder")?.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let stem = Path::new(name).file_stem().and_then(|s| s.to_str());
+        if name == label || stem == Some(label) {
+            found.push(entry.path());
+            if found.len() > 64 {
+                return Err("ambiguous");
+            }
+        }
+    }
+    if found.len() > 1 {
+        let shown = |p: &PathBuf| {
+            std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & 0x6 == 0)
+        };
+        if found.iter().any(shown) {
+            found.retain(shown);
+        }
+    }
+    if let Some(kind) = kind {
+        found.retain(|p| type_name(p).as_deref() == Some(kind));
+    }
+    only(found)
+}
+
+/// The type Explorer shows for a file, such as "PNG File".
+fn type_name(path: &Path) -> Option<String> {
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut info = SHFILEINFOW::default();
+    // SAFETY: a terminated path and a buffer of the size given.
+    let ok = unsafe {
+        SHGetFileInfoW(
+            PCWSTR(wide.as_ptr()),
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            Some(&mut info),
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            SHGFI_TYPENAME,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    let len = info.szTypeName.iter().position(|&c| c == 0).unwrap_or(0);
+    String::from_utf16(&info.szTypeName[..len]).ok()
+}
+
+unsafe fn scan(folder: &IFolderView2, label: &str) -> Result<IShellItem> {
     let count = folder.ItemCount(SVGIO_ALLVIEW).map_err(|_| "item_count")?;
     if !(1..=4096).contains(&count) {
         return Err("view_limit");
@@ -377,10 +488,16 @@ fn read(origin: Source, point: POINT) -> Result<Snapshot> {
             return Err("source_changed");
         }
         let hit = hovered_name(view, point)?
-            .map(|name| path(resolve_hover(&folder, &name)?))
+            .map(|hovered| resolve_hover(&folder, &hovered))
             .transpose()?;
         if hit.is_none() && !(origin.focus == view || IsChild(view, origin.focus).as_bool()) {
-            return Err("no_focused_selection");
+            // Two cases the log tells apart: Explorer was not in front, or it
+            // was but its file list was not focused.
+            return Err(if origin.focus.is_invalid() {
+                "not_on_item_explorer_behind"
+            } else {
+                "no_focused_selection"
+            });
         }
         let count = folder
             .ItemCount(SVGIO_SELECTION)
@@ -422,6 +539,34 @@ fn read(origin: Source, point: POINT) -> Result<Snapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pointed_file_is_found_by_name_and_type() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["foo.png", "foo.webp", "bar.jpg", "baz.tar.gz", "one.txt"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("bar")).unwrap();
+        let kind = |p: &Path| {
+            Some(match p.extension().and_then(|e| e.to_str()) {
+                None => "File folder".to_string(),
+                Some(e) => format!("{} File", e.to_uppercase()),
+            })
+        };
+        let at = |n: &str| dir.path().join(n);
+        // Extensions shown: the whole name.
+        assert_eq!(pick(dir.path(), "foo.png", None, kind), Ok(at("foo.png")));
+        assert_eq!(pick(dir.path(), "one.txt", None, kind), Ok(at("one.txt")));
+        // Hidden: the stem, settled by the type column.
+        assert_eq!(pick(dir.path(), "foo", None, kind), Err("ambiguous"));
+        assert_eq!(pick(dir.path(), "foo", Some("WEBP File"), kind), Ok(at("foo.webp")));
+        assert_eq!(pick(dir.path(), "bar", Some("JPG File"), kind), Ok(at("bar.jpg")));
+        assert_eq!(pick(dir.path(), "bar", Some("File folder"), kind), Ok(at("bar")));
+        assert_eq!(pick(dir.path(), "baz.tar", Some("GZ File"), kind), Ok(at("baz.tar.gz")));
+        // Not in this folder: the caller asks Explorer instead.
+        assert_eq!(pick(dir.path(), "elsewhere", None, kind), Err("no_match"));
+        assert_eq!(pick(dir.path(), "foo", Some("GIF File"), kind), Err("no_match"));
+    }
 
     #[test]
     fn pointer_takes_priority_unless_part_of_the_selection() {
