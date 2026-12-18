@@ -46,6 +46,8 @@ pub(crate) struct Session {
     pub opened: u64,
     /// Opened during a drag: the files arrive by dropping them on a format.
     pub drag: bool,
+    /// The file under the pointer. A selection that mixes kinds falls back to it.
+    pub hit: Option<PathBuf>,
     /// Opened by the mouse button or a drag: a file that cannot be converted
     /// closes the wheel without a notice, since the press was not aimed at us.
     pub quiet: bool,
@@ -676,23 +678,25 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
     } else {
         return Err(Refused::Elsewhere);
     };
-    let paths = match &snapshot {
-        Some(s) => vec![s.path().to_owned()],
-        None => wheel_selection::capture(source_x, source_y).map_err(|reason| {
-            debug(&format!(
-                "wheel: no file at {source_x},{source_y}: {reason}"
-            ));
-            // The wheel may have appeared under the press while the files
-            // were read: that press was meant for the wheel.
-            if matches!(trigger, Trigger::Button { .. }) && ours_at(source_x, source_y) {
-                Refused::OnWheel
-            // A click or drag that was not about a file is left alone.
-            } else if quiet {
-                Refused::Elsewhere
-            } else {
-                Refused::Because("wheel.noSelection")
-            }
-        })?,
+    let (paths, hit) = match &snapshot {
+        Some(s) => (vec![s.path().to_owned()], None),
+        None => wheel_selection::capture(source_x, source_y)
+            .map(|c| (c.paths, c.hit))
+            .map_err(|reason| {
+                debug(&format!(
+                    "wheel: no file at {source_x},{source_y}: {reason}"
+                ));
+                // The wheel may have appeared under the press while the files
+                // were read: that press was meant for the wheel.
+                if matches!(trigger, Trigger::Button { .. }) && ours_at(source_x, source_y) {
+                    Refused::OnWheel
+                // A click or drag that was not about a file is left alone.
+                } else if quiet {
+                    Refused::Elsewhere
+                } else {
+                    Refused::Because("wheel.noSelection")
+                }
+            })?,
     };
     if paths.is_empty() || paths.iter().any(|p| p.to_str().is_none()) {
         return Err(ERROR.into());
@@ -720,6 +724,7 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
         label: LABEL.into(),
         opened,
         drag,
+        hit,
         quiet,
         origin: (position.x, position.y),
         scale,

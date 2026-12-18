@@ -56,7 +56,8 @@
     "dragHint": "Arrastra archivos y pulsa esta tecla. Suéltalos sobre un formato.",
     "filesHint": "Apunta a un archivo y pulsa las teclas.",
     "clipboardHint": "Copia antes una imagen o una captura.",
-    "dragPressHint": "Pulsa una tecla: Espacio, una letra, un número o F1–F12. Retroceso la desactiva, Esc cancela."
+    "dragPressHint": "Pulsa una tecla: Espacio, una letra, un número o F1–F12. Retroceso la desactiva, Esc cancela.",
+    "fastJoke": "Valiente. A esta velocidad la rueda abre submenús antes de que te decidas. Si empieza a leerte la mente, 150 ms la calman."
   },
   "common": {
     "cancel": "Cancelar",

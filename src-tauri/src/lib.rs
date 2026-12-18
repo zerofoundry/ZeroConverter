@@ -208,6 +208,7 @@ pub fn run() {
             api::wheel_commands::wheel_suspend,
             api::wheel_commands::wheel_region,
             api::wheel_commands::wheel_log,
+            api::wheel_commands::wheel_open_settings,
             api::wheel_commands::wheel_source,
             api::wheel_commands::wheel_submit,
             api::bridge::get_app_capabilities,

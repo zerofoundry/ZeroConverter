@@ -56,7 +56,8 @@
     "dragHint": "Arraste arquivos e pressione esta tecla. Solte-os sobre um formato.",
     "filesHint": "Aponte para um arquivo e pressione as teclas.",
     "clipboardHint": "Copie antes uma imagem ou captura de tela.",
-    "dragPressHint": "Pressione uma tecla: Espaço, letra, número ou F1–F12. Backspace desliga, Esc cancela."
+    "dragPressHint": "Pressione uma tecla: Espaço, letra, número ou F1–F12. Backspace desliga, Esc cancela.",
+    "fastJoke": "Corajoso. Nessa velocidade a roda abre submenus antes de você decidir. Se ela começar a ler sua mente, 150 ms a acalmam."
   },
   "common": {
     "cancel": "Cancelar",

@@ -60,14 +60,14 @@ function WheelWindow() {
   if (choosing) return null;
   if (!model) return slow ? <button ref={pill} type="button" className="zc-wheel-loading" onClick={closeWheel}>{t("common.checking")}</button> : null;
   return <ConversionWheel title={model.title} subtitle={model.subtitle} items={model.items} anchor={model.anchor}
-    stacked={model.stacked} hoverDelay={model.prefs.delay} onShape={setWheelRegion}
+    stacked={model.stacked} hoverDelay={model.prefs.delay < 0 ? 0 : Math.max(1, model.prefs.delay)} onShape={setWheelRegion}
     external={handler => {
       const forward = (event: WheelPointer) => {
         if (event.kind !== "end") handler(event.kind, { x: event.x, y: event.y });
       };
       listeners.current.add(forward);
       return () => { listeners.current.delete(forward); };
-    }} animation={model.prefs.animation} labels={{back:t("wheel.back"),options:t("rail.options"),hold:t(model.prefs.delay ? "wheel.hover" : "wheel.hold"),
+    }} animation={model.prefs.animation} labels={{back:t("wheel.back"),options:t("rail.options"),hold:t(model.prefs.delay < 0 ? "wheel.hold" : "wheel.hover"),
       cancel:t("common.cancel"),targets:t("rail.convertTo")}}
     onCancel={closeWheel}
     onChoose={id => {

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppCapabilities } from "../../application/capabilitiesStore";
-import { assignSlot, defaultWheel, loadPreferences, wheelFormats, wheelKey, type WheelPreferences } from "../../application/quickTargets.mjs";
+import { assignSlot, defaultWheel, delays, loadPreferences, wheelFormats, wheelKey, type WheelPreferences } from "../../application/quickTargets.mjs";
+
+// Shown once, the first time someone picks an instant submenu.
+const warnedKey = "zc-wheel-fast-warned";
 import { dragKeyOf, shortcutOf } from "../../application/shortcut.mjs";
 import { useWheelShortcuts, type ShortcutSlot } from "../../application/wheelShortcuts";
 
@@ -76,6 +79,18 @@ export function WheelSettings({ Row, Switch }: Parts) {
   const formats = wheelFormats(capabilities);
   const [prefs, setPrefs] = useState(loadPreferences);
   const [failed, setFailed] = useState(false);
+  const [joke, setJoke] = useState(false);
+  function pickDelay(delay: number) {
+    save({ delay });
+    if (delay >= 0 && delay <= 50) {
+      try {
+        if (!localStorage.getItem(warnedKey)) {
+          localStorage.setItem(warnedKey, "1");
+          setJoke(true);
+        }
+      } catch { /* No storage, no joke. */ }
+    } else setJoke(false);
+  }
   function save(patch: Partial<WheelPreferences>) {
     const next = { ...prefs, ...patch };
     try {
@@ -87,9 +102,9 @@ export function WheelSettings({ Row, Switch }: Parts) {
 
   return <section className="text-[13px] text-text-primary">
     <ShortcutRows Row={Row} Switch={Switch} />
-    <Row htmlFor="set-wheel-delay" title={t("wheel.delay")} control={
-      <select id="set-wheel-delay" className="zc-field !w-auto" value={prefs.delay} onChange={e=>save({delay:Number(e.target.value)})}>
-        {[150,200,300,450,0].map(ms=><option key={ms} value={ms}>{ms ? ms+" ms" : t("wheel.manual")}</option>)}
+    <Row htmlFor="set-wheel-delay" title={t("wheel.delay")} description={joke ? t("wheel.fastJoke") : undefined} control={
+      <select id="set-wheel-delay" className="zc-field !w-auto" value={prefs.delay} onChange={e=>pickDelay(Number(e.target.value))}>
+        {delays.map(ms=><option key={ms} value={ms}>{ms >= 0 ? ms+" ms" : t("wheel.manual")}</option>)}
       </select>} />
     {(["animation","hints"] as const).map(key=><Row key={key} htmlFor={"set-wheel-"+key} title={t(key === "animation" ? "wheel.animation" : "wheel.hints")}
       control={<Switch id={"set-wheel-"+key} checked={prefs[key]} onChange={value=>save({[key]:value})} />} />)}

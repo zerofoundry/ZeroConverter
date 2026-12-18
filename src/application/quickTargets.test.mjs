@@ -29,6 +29,22 @@ test("common targets only, no accidental mixed batch or invented PDF merge", () 
   assert.deepEqual(clip.items.filter(i=>!i.disabled).map(i=>i.id),["jpg","webp","png"]);
 });
 
+test("sound and video get their own wheel, and a mix of kinds gets none", () => {
+  const wav = { kind:"audio", extension:"wav", probe_status:"Recognized" };
+  const mov = { kind:"video", extension:"mov", probe_status:"Recognized" };
+  const sound = choose([wav]);
+  assert.deepEqual(sound.items.slice(0,5).map(i=>i.id), ["mp3","wav","flac","ogg","opus"]);
+  assert.equal(sound.items[0].suggested, true);
+  assert.ok(sound.items[0].children?.length, "MP3 offers bitrates");
+  assert.equal(sound.actions.get(sound.items[0].children[0].id).options.bitrate_kbps, Number(sound.items[0].children[0].label));
+  const film = choose([mov]);
+  assert.deepEqual(film.items.slice(0,5).map(i=>i.id), ["mp4","webm","mkv","gif","mp3"]);
+  assert.equal(film.actions.get("mp4").ffmpeg, true);
+  assert.equal(film.items[0].suggested, true);
+  assert.equal(choose([wav,mov]).items.length, 0);
+  assert.equal(choose([wav],true).items.length, 0, "the clipboard holds pictures only");
+});
+
 test("one ordered PDF is an explicit secondary action, separate PDFs stay the default", () => {
   const group = files => quickTargets(caps,files,false,"More","Lossless",undefined,{combine:"One PDF",pdf:"Separate PDFs"});
   const { items, actions } = group([png,png]);
@@ -41,7 +57,11 @@ test("one ordered PDF is an explicit secondary action, separate PDFs stay the de
 
 test("200ms default, invalid layouts recover, pinning a used format swaps directions", () => {
   assert.equal(preferences().delay,200);
-  assert.equal(preferences({delay:0}).delay,0);
+  assert.equal(preferences({delay:0}).delay,-1, "0 meant hold before v2");
+  assert.equal(preferences({v:2,delay:0}).delay,0);
+  assert.equal(preferences({v:2,delay:50}).delay,50);
+  assert.equal(preferences({v:2,delay:-1}).delay,-1);
+  assert.equal(preferences({v:2,delay:17}).delay,200);
   assert.equal(preferences({delay:300}).delay,300);
   assert.deepEqual(preferences({slots:Array(5).fill("jpg")}).slots,defaultSlots);
   assert.deepEqual(assignSlot(defaultSlots,0,"avif"),["avif","webp","jpg","pdf","png"]);

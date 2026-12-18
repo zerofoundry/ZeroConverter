@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
-import { ArrowUp, ChevronUp, Files, File, Image, Layers, Grid3X3, FileText, Box, Ellipsis, Scissors, FileDown } from "lucide-react";
+import { ArrowUp, ChevronUp, Files, File, Image, Layers, Grid3X3, FileText, Box, Ellipsis, Scissors, FileDown, Music, Film } from "lucide-react";
 import { childDial, locate, mainDial, nextEnabled, release, reversing, sameRest, sector, type Dial, type Point } from "../../application/wheel.mjs";
 import "./wheel.css";
 
@@ -50,6 +50,8 @@ const indexOf = (el: EventTarget | null) => el instanceof Element
 const icons: Record<string, typeof Image> = {
   jpg: Image, webp: Layers, png: Image, avif: Grid3X3, pdf: FileText, dds: Box, ktx2: Box,
   extract: Scissors, compact: FileDown, text: FileText, "pdf-one": Files,
+  mp3: Music, wav: Music, flac: Music, ogg: Music, opus: Music, aiff: Music, m4a: Music, aac: Music,
+  mp4: Film, mkv: Film, mov: Film, webm: Film, gif: Image,
 };
 
 export function ConversionWheel(props: ConversionWheelProps) {
@@ -225,7 +227,8 @@ export function ConversionWheel(props: ConversionWheelProps) {
     resting.current = pending;
     const delay = hoverDelay || 340;
     const line = modal.current?.querySelector('[data-index="' + index + '"] .cw-progress');
-    if (line && animate) {
+    // Too short to show progress for: it would end before it starts.
+    if (line && animate && delay > 120) {
       progress.current = line.animate(
         [{ transform: "scaleX(0)", opacity: 0 }, { transform: "scaleX(1)", opacity: 1 }],
         { duration: delay - 60, delay: 60, easing: "ease-out", fill: "forwards" },

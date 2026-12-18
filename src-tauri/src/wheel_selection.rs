@@ -56,6 +56,14 @@ fn match_tab<T>(source: Source, candidates: Vec<Candidate<T>>) -> Result<T> {
 struct Snapshot {
     view: HWND,
     paths: Vec<PathBuf>,
+    /// The file under the pointer, also when the whole selection is taken.
+    hit: Option<PathBuf>,
+}
+
+/// What a capture found: the files to convert, and the one under the pointer.
+pub(crate) struct Captured {
+    pub paths: Vec<PathBuf>,
+    pub hit: Option<PathBuf>,
 }
 
 // Check foreground, focus and tab on both sides of each independent Shell read.
@@ -88,10 +96,14 @@ pub(crate) fn over_shell(x: i32, y: i32) -> bool {
 
 /// Call on a worker thread. Only paths leave the COM apartment, never interfaces.
 /// This is a selection snapshot, not permission to skip the engine's input checks.
-pub(crate) fn capture(x: i32, y: i32) -> Result<Vec<PathBuf>> {
+pub(crate) fn capture(x: i32, y: i32) -> Result<Captured> {
     let _apartment = Apartment::init()?;
     let point = POINT { x, y };
-    let result = stable_selection(|| source(point), |origin| read(origin, point)).map(|s| s.paths);
+    let result =
+        stable_selection(|| source(point), |origin| read(origin, point)).map(|s| Captured {
+            paths: s.paths,
+            hit: s.hit,
+        });
     if result.is_err() {
         // Explorer may have restarted. Ask for fresh services next time.
         SERVICES.with(|s| s.take());
@@ -376,7 +388,8 @@ fn read(origin: Source, point: POINT) -> Result<Snapshot> {
         if count == 0 {
             return Ok(Snapshot {
                 view,
-                paths: hit.into_iter().collect(),
+                paths: hit.clone().into_iter().collect(),
+                hit,
             });
         }
         if !(1..=512).contains(&count) {
@@ -400,7 +413,8 @@ fn read(origin: Source, point: POINT) -> Result<Snapshot> {
         }
         Ok(Snapshot {
             view,
-            paths: targets(hit, paths),
+            paths: targets(hit.clone(), paths),
+            hit,
         })
     }
 }
@@ -443,6 +457,7 @@ mod tests {
         Snapshot {
             view: hwnd(9),
             paths: paths.iter().map(PathBuf::from).collect(),
+            hit: None,
         }
     }
 
@@ -465,6 +480,7 @@ mod tests {
                     Ok(Snapshot {
                         view: hwnd(9),
                         paths: vec![PathBuf::from(entry).join("same.svg")],
+                        hit: None,
                     })
                 },
             )

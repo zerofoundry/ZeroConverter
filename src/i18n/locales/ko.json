@@ -56,7 +56,8 @@
     "dragHint": "파일을 끄는 동안 이 키를 누르고 형식 위에 놓으세요.",
     "filesHint": "파일을 가리키고 키를 누르세요.",
     "clipboardHint": "먼저 이미지나 스크린샷을 복사하세요.",
-    "dragPressHint": "키 하나를 누르세요: Space, 문자, 숫자 또는 F1–F12. Backspace는 끄고 Esc는 취소합니다."
+    "dragPressHint": "키 하나를 누르세요: Space, 문자, 숫자 또는 F1–F12. Backspace는 끄고 Esc는 취소합니다.",
+    "fastJoke": "과감하네요. 이 속도에서는 결정하기도 전에 하위 메뉴가 열립니다. 마음을 읽기 시작하면 150 ms로 진정시키세요."
   },
   "common": {
     "cancel": "취소",

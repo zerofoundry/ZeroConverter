@@ -153,11 +153,22 @@ pub fn wheel_log(message: String) {
     crate::rename_convert::debug(&format!("wheel page: {short}"));
 }
 
+/// One opening, as the page sees it.
+#[derive(serde::Serialize)]
+pub struct WheelSourceDto {
+    pub paths: Vec<String>,
+    /// The file under the pointer, when it was found.
+    pub hit: Option<String>,
+    pub clipboard: bool,
+    pub anchor: [f64; 2],
+    pub opened: u64,
+    pub drag: bool,
+    pub quiet: bool,
+}
+
 /// Runs off the main thread, so the wheel never waits behind other windows.
 #[tauri::command]
-pub async fn wheel_source(
-    window: WebviewWindow,
-) -> Result<(Vec<String>, bool, [f64; 2], u64, bool, bool), String> {
+pub async fn wheel_source(window: WebviewWindow) -> Result<WheelSourceDto, String> {
     #[cfg(windows)]
     {
         let current = crate::wheel::CURRENT.lock().map_err(|_| "busy")?;
@@ -165,23 +176,29 @@ pub async fn wheel_source(
             .as_ref()
             .filter(|s| s.label == window.label())
             .ok_or("expired")?;
-        Ok((
-            session
-                .paths
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
-            session.snapshot.is_some(),
-            session.anchor,
-            session.opened,
-            session.drag,
-            session.quiet,
-        ))
+        let text = |p: &std::path::PathBuf| p.to_string_lossy().into_owned();
+        Ok(WheelSourceDto {
+            paths: session.paths.iter().map(text).collect(),
+            hit: session.hit.as_ref().map(text),
+            clipboard: session.snapshot.is_some(),
+            anchor: session.anchor,
+            opened: session.opened,
+            drag: session.drag,
+            quiet: session.quiet,
+        })
     }
     #[cfg(not(windows))]
     {
         let _ = window;
         Err("unsupported".into())
+    }
+}
+
+/// Opens Settings at Video, when a wheel target needs FFmpeg first.
+#[tauri::command]
+pub fn wheel_open_settings(app: AppHandle, section: String) {
+    if section == "video" {
+        crate::tray::open_settings(&app, "video");
     }
 }
 
@@ -233,14 +250,22 @@ fn validate_sources(
     clipboard: bool,
     request: &BatchSubmissionRequestDto,
 ) -> Result<(), String> {
+    // The page may convert part of the capture: the file under the pointer
+    // when the selection mixes kinds. Never a file that was not captured.
+    let mut seen = std::collections::HashSet::new();
     if paths.is_empty()
-        || paths.len() != request.conversions.len()
+        || request.conversions.is_empty()
+        || request.conversions.len() > paths.len()
         || (clipboard && paths.len() != 1)
     {
         return Err("invalid selection".into());
     }
-    for (expected, item) in paths.iter().zip(&request.conversions) {
-        if expected.to_str() != Some(item.input_path.as_str())
+    for item in &request.conversions {
+        let captured = paths
+            .iter()
+            .any(|p| p.to_str() == Some(item.input_path.as_str()));
+        if !captured
+            || !seen.insert(item.input_path.as_str())
             || item.options.get("overwrite").is_some_and(|v| v != false)
             || item
                 .options
@@ -271,6 +296,18 @@ mod tests {
         )
         .unwrap();
         assert!(validate_sources(&paths, false, &req).is_ok());
+        let two: [std::path::PathBuf; 2] = ["one.png".into(), "two.mp4".into()];
+        assert!(
+            validate_sources(&two, false, &req).is_ok(),
+            "part of the capture"
+        );
+        let twice: BatchSubmissionRequestDto = serde_json::from_value(serde_json::json!({"conversions":[
+            {"input_path":"one.png","output_format":"webp"},{"input_path":"one.png","output_format":"jpg"}]}))
+        .unwrap();
+        assert!(
+            validate_sources(&two, false, &twice).is_err(),
+            "a file twice"
+        );
         assert!(validate_sources(&paths, true, &req).is_err());
         assert!(validate_sources(&["other.png".into()], false, &req).is_err());
         assert!(validate_sources(&[], false, &req).is_err());

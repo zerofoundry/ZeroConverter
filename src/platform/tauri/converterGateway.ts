@@ -44,8 +44,20 @@ function mapFfmpegStatus(raw: RawFfmpegStatus): FfmpegStatus {
  * Low-level transport gateway.
  * Zero logic, only mapping to Tauri transport primitives.
  */
+/** One opening of the wheel, as the native side captured it. */
+export interface WheelSource {
+  paths: string[];
+  /** The file under the pointer, when it was found. */
+  hit: string | null;
+  clipboard: boolean;
+  anchor: [number, number];
+  opened: number;
+  drag: boolean;
+  quiet: boolean;
+}
+
 export const converterGateway = {
-  wheelSource: () => transportInvoke<[string[], boolean, [number,number], number, boolean, boolean]>("wheel_source"),
+  wheelSource: () => transportInvoke<WheelSource>("wheel_source"),
   wheelSubmit: (conversions: BatchItemRequest[]) =>
     transportInvoke<string[]>("wheel_submit", { request: { conversions } }),
   async getAppStatus() {

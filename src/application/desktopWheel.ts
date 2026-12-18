@@ -7,6 +7,7 @@ import { windowChrome } from "../platform/tauri/windowGateway";
 import { receiptGateway } from "../platform/tauri/receiptGateway";
 import { pdfGateway } from "../platform/tauri/pdfGateway";
 import { wheelGateway, type WheelPointer } from "../platform/tauri/wheelGateway";
+import { converterGateway } from "../platform/tauri/converterGateway";
 export type { WheelPointer };
 import { onlyPdfs, fileName } from "./usePdfTools";
 import type { PdfAction } from "./pdfTypes";
@@ -44,10 +45,13 @@ export type WheelDocument = { inputs: string[]; action: PdfAction; format?: stri
 
 /** The files under a mouse press or drag cannot be converted: not our business. */
 export class NothingToConvert extends Error {
-  constructor(public quiet: boolean) {
-    super("Nothing to convert");
+  constructor(public quiet: boolean, detail = "") {
+    super("Nothing to convert" + (detail ? ": " + detail : ""));
   }
 }
+
+const describe = (files: { extension: string; kind: string; probe_status?: string }[]) =>
+  [...new Set(files.map(f => f.extension.toLowerCase() + "/" + f.kind + (f.probe_status === "Failed" ? "/failed" : "")))].join(", ");
 
 /** Closes a wheel that could not load. A notice, unless the press was not aimed at the wheel. */
 export function giveUp(error: unknown) {
@@ -87,7 +91,7 @@ export function watchOpenings(open: (opened: number) => void, reset: () => void)
   void wheelGateway.onOpen(open).then(unlisten => {
     if (!live) return unlisten();
     stop = unlisten;
-    converterClient.wheelSource().then(source => open(source[3]), () => {});
+    converterClient.wheelSource().then(source => open(source.opened), () => {});
   });
   return () => {
     live = false;
@@ -151,7 +155,8 @@ export function fullWheelWindow() {
 export const focusWheel = () => void windowChrome.focus().catch(() => {});
 
 export async function loadWheel() {
-  const [paths, clipboard, [x,y], , drag, quiet] = await converterClient.wheelSource();
+  const { paths: captured, hit, clipboard, anchor: [x, y], drag, quiet } = await converterClient.wheelSource();
+  let paths = captured;
   const prefs = loadPreferences();
   if (!clipboard && onlyPdfs(paths)) {
     const pdf = await pdfCapabilities();
@@ -171,13 +176,21 @@ export async function loadWheel() {
     } else if (paths.length <= pdf.max_files) {
       add("merge", "1 PDF");
     }
-    if (!items.length) throw new NothingToConvert(quiet);
+    if (!items.length) throw new NothingToConvert(quiet, "pdf");
     return { items, prefs, anchor: { x, y }, drag, title: paths.length === 1 ? fileName(paths[0]) :
       i18n.t("common.fileCount",{count:paths.length}), subtitle:"PDF", stacked: paths.length > 1,
       document: (id:string) => actions.get(id), run: async () => { throw new Error("Unknown document action"); } };
   }
-  const [files, caps] = await Promise.all([converterClient.getFilesMetadata(paths), appCapabilities()]);
+  let [files, caps] = await Promise.all([converterClient.getFilesMetadata(paths), appCapabilities()]);
   if (paths.length !== files.length || files.some((file,i) => file.path !== paths[i])) throw new Error("Selection changed");
+  // A selection that mixes pictures, sound and video has no common target:
+  // the file under the pointer is what was meant.
+  const kinds = new Set(files.map(f => f.kind));
+  const pointed = hit ? files.find(f => f.path === hit) : undefined;
+  if (kinds.size > 1 && pointed) {
+    files = [pointed];
+    paths = [pointed.path];
+  }
   const combine = !clipboard && paths.length > 1 ? await pdfCapabilities() : null;
   const descriptions = {
     combine: combine?.actions.includes("images") && paths.length <= combine.max_files ? i18n.t("pdfTools.images") : "",
@@ -187,7 +200,7 @@ export async function loadWheel() {
     balanced: i18n.t("wheel.balanced"), small: i18n.t("wheel.small"),
   };
   const { items, actions } = quickTargets(caps, files, clipboard, i18n.t("wheel.more"), i18n.t("wheel.exact"),prefs,descriptions);
-  if (!items.length) throw new NothingToConvert(quiet);
+  if (!items.length) throw new NothingToConvert(quiet, describe(files));
   const large = files.filter(f => f.size_bytes > LARGE_INPUT_BYTES);
   return {
     items,
@@ -200,6 +213,11 @@ export async function loadWheel() {
     async run(id: string) {
       const action = actions.get(id);
       if (!action) throw new Error("Unknown target");
+      // Video goes through FFmpeg. Without it, Settings › Video offers the download.
+      if (action.ffmpeg && !(await converterGateway.ffmpegStatus().then(s => s.available, () => false))) {
+        await wheelGateway.openVideoSettings();
+        return;
+      }
       if (large.length) {
         const size = formatSize(large.reduce((total, file) => total + file.size_bytes, 0));
         const what = large.length === 1 ? i18n.t("dialog.largeOne",{name:large[0].name,size})
