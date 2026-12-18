@@ -16,6 +16,7 @@ import { fileName, usePdfTools } from "../application/usePdfTools";
 import type { PdfAction } from "../application/pdfTypes";
 import { useThumbnail } from "../application/thumbnailService";
 import { PreviewPanel } from "./inspector/PreviewPanel";
+import { DpiPicker, PagePicker } from "./PdfPageControls";
 
 const icons = {
   images: Images,
@@ -99,31 +100,17 @@ export function PdfWorkspace({ initial, active, query, dropRef, onSubmitted }: P
                       ))}
                     </select>
                   </label>
-                  <label className="block">
-                    DPI
-                    <input
-                      type="number"
-                      min={1}
-                      max={600}
-                      className="zc-field mt-1"
-                      value={p.dpi}
-                      onChange={(e) => p.setDpi(e.target.value)}
-                    />
-                  </label>
+                  <DpiPicker dpi={p.dpi} setDpi={p.setDpi} field="zc-field" />
                 </>
               )}
               {p.hasRange && (
-                <label className="block">
-                  {t("pdfTools.pages")}
-                  <input
-                    dir="ltr"
-                    className="zc-field mt-1"
-                    required={p.action === "extract"}
-                    value={p.pages}
-                    onChange={(e) => p.setPages(e.target.value)}
-                    placeholder={p.action === "extract" ? "1, 3-5" : t("pdfTools.all")}
-                  />
-                </label>
+                <PagePicker
+                  pages={p.pages}
+                  setPages={p.setPages}
+                  total={p.inspection?.page_count}
+                  required={p.action === "extract"}
+                  field="zc-field"
+                />
               )}
               {p.many && (
                 <button className="zc-btn zc-btn-secondary w-full" disabled={p.inputs.length < 2} onClick={p.sort}>

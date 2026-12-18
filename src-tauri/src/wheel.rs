@@ -22,8 +22,8 @@ use windows_sys::Win32::{
     },
     UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
     UI::WindowsAndMessaging::{
-        GetCursorPos, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS,
-        SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        GetCursorPos, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW,
     },
 };
 use windows_sys::Win32::{

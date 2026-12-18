@@ -158,7 +158,7 @@ export function installBrowserPreviewMock() {
         return { actions: ["images", "render", "merge", "extract", "text", "compact"],
           image_extensions: ["jpg", "png"], render_formats: ["png", "jpg", "webp"], max_files: 200, confirm_bytes: 104857600 };
       case "pdf_inspect":
-        return { bytes: 4096, page_count: null };
+        return { bytes: 4096, page_count: (args as { pdf?: boolean })?.pdf ? 12 : null };
       case "get_queue_status":
         return idleSummary;
       case "list_jobs":

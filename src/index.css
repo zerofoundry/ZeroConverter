@@ -364,6 +364,7 @@
   --color-text-tertiary: hsl(var(--text-tertiary));
   --color-text-section: hsl(var(--text-section, var(--text-tertiary)));
   --color-text-disabled: hsl(var(--text-disabled));
+  --color-text-on-accent: hsl(var(--text-on-accent));
   --color-on-accent: hsl(var(--text-on-accent));
 
   --color-accent: hsl(var(--accent));

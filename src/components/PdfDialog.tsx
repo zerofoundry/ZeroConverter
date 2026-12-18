@@ -1,7 +1,8 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, FileDown, FileText, Files, Folder, Images, ListOrdered, Plus, Scissors, X } from "lucide-react";
-import { fileName, pagesFit, usePdfTools } from "../application/usePdfTools";
+import { fileName, usePdfTools } from "../application/usePdfTools";
+import { DpiPicker, PagePicker } from "./PdfPageControls";
 import type { PdfAction } from "../application/pdfTypes";
 
 const icons = { images: Images, render: Files, merge: ListOrdered, extract: Scissors, text: FileText, compact: FileDown };
@@ -73,19 +74,18 @@ export function PdfDialog({ initial, locked, format, dropRef, onClose, onSubmitt
             </ol>}
           {p.wrongCount && <p role="alert">{t("pdfTools.one")}</p>}
           {p.hasRange &&
-            <div className="flex items-end gap-3">
-              <label className="flex min-w-0 flex-1 flex-col gap-1">{t("pdfTools.pages")}
-                <input dir="ltr" className={inputClass} value={p.pages} required={p.action === "extract"}
-                  onChange={e => p.setPages(e.target.value)} placeholder={p.action === "extract" ? "1, 3-5" : t("pdfTools.all")}/>
-              </label>
-              {p.rendering && <>
-                <select className={inputClass} aria-label={t("inspector.format")} value={p.format} onChange={e => p.setFormat(e.target.value)}>
-                  {p.caps?.render_formats.map(f => <option key={f} value={f}>{f.toUpperCase()}</option>)}
-                </select>
-                <label className="flex flex-col gap-1">DPI
-                  <input className={inputClass + " w-20"} type="number" min="1" max="600" value={p.dpi} onChange={e => p.setDpi(e.target.value)}/>
-                </label>
-              </>}
+            <div className="flex flex-col gap-3">
+              {p.rendering &&
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="flex flex-col gap-1">{t("inspector.format")}
+                    <select className={inputClass} value={p.format} onChange={e => p.setFormat(e.target.value)}>
+                      {p.caps?.render_formats.map(f => <option key={f} value={f}>{f.toUpperCase()}</option>)}
+                    </select>
+                  </label>
+                  <DpiPicker dpi={p.dpi} setDpi={p.setDpi} field={inputClass}/>
+                </div>}
+              <PagePicker pages={p.pages} setPages={p.setPages} total={p.inspection?.page_count}
+                required={p.action === "extract"} field={inputClass}/>
             </div>}
           <div className="flex items-center gap-2">
             <button className="flex min-w-0 items-center gap-2 text-text-secondary hover:text-text-primary" title={p.folder || t("dialog.selectOutput")} onClick={p.destination}>
@@ -95,8 +95,6 @@ export function PdfDialog({ initial, locked, format, dropRef, onClose, onSubmitt
           </div>
           <p className="text-[12px] leading-relaxed text-text-secondary">{t(`pdfTools.${p.action}Hint`)}</p>
         </>}
-        {p.hasRange && !pagesFit(p.pages, p.inspection?.page_count) &&
-          <p className="text-[12px] text-danger" role="alert">{t("pdfTools.outOfRange", { total: p.inspection?.page_count })}</p>}
         {p.error && <p className="break-words text-[12px] text-danger" role="alert">{p.error}</p>}
         <footer className="flex justify-end gap-2 border-t border-border-subtle pt-3">
           <button className="zc-btn zc-btn-ghost" onClick={onClose}>{t("common.cancel")}</button>

@@ -213,8 +213,18 @@ fn compress_rgb(rgb: &[u8], remaining: usize, ctx: &ExecContext) -> Result<Vec<u
     Ok(compressed)
 }
 
-/// One oriented image pixel is one PDF point. The image data is dropped
-/// before another page is decoded.
+/// The largest page side PDF readers accept without /UserUnit: 200 inches.
+const MAX_PAGE_POINTS: f32 = 14_400.0;
+
+fn page_size(width: u32, height: u32) -> (f32, f32) {
+    let (w, h) = (width as f32, height as f32);
+    let scale = (MAX_PAGE_POINTS / w.max(h)).min(1.0);
+    (w * scale, h * scale)
+}
+
+/// One oriented image pixel is one PDF point, up to the 200-inch page that
+/// readers accept: a larger picture keeps every pixel on a page scaled down
+/// to fit. The image data is dropped before another page is decoded.
 fn append_page(
     pdf: &mut Pdf,
     page_id: Ref,
@@ -255,7 +265,8 @@ fn append_page(
     let content_id = Ref::new(page_id.get() + 2);
     let mut page = pdf.page(page_id);
     page.parent(pages_id);
-    page.media_box(Rect::new(0.0, 0.0, width as f32, height as f32));
+    let (page_w, page_h) = page_size(width, height);
+    page.media_box(Rect::new(0.0, 0.0, page_w, page_h));
     page.contents(content_id);
     page.resources().x_objects().pair(Name(b"Im1"), image_id);
     page.finish();
@@ -274,7 +285,7 @@ fn append_page(
 
     let mut content = Content::new();
     content.save_state();
-    content.transform([width as f32, 0.0, 0.0, height as f32, 0.0, 0.0]);
+    content.transform([page_w, 0.0, 0.0, page_h, 0.0, 0.0]);
     content.x_object(Name(b"Im1"));
     content.restore_state();
     pdf.stream(content_id, &content.finish());
@@ -285,6 +296,13 @@ fn append_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_never_passes_the_200_inch_reader_limit() {
+        assert_eq!(page_size(4000, 3000), (4000.0, 3000.0));
+        assert_eq!(page_size(28_800, 2000), (14_400.0, 1000.0));
+        assert_eq!(page_size(2000, 28_800), (1000.0, 14_400.0));
+    }
     use crate::test_utils::create_oriented_jpg;
     use std::sync::{Arc, Mutex};
     use tokio_util::sync::CancellationToken;
