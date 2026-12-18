@@ -16,7 +16,10 @@ use std::{
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
 use windows_sys::Win32::{
     Foundation::{POINT, RECT},
-    Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+    Graphics::Gdi::{
+        CombineRgn, CreateEllipticRgn, CreateRectRgn, DeleteObject, GetMonitorInfoW,
+        MonitorFromPoint, SetWindowRgn, MONITORINFO, MONITOR_DEFAULTTONEAREST, RGN_OR,
+    },
     UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
     UI::WindowsAndMessaging::{
         GetCursorPos, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
@@ -184,6 +187,46 @@ pub(crate) fn prepare(app: &AppHandle, wait: Duration) {
 fn release(app: &AppHandle) {
     if let Some(window) = tauri::Manager::get_webview_window(app, LABEL) {
         let _ = window.destroy();
+    }
+}
+
+/// One visible part of the wheel, in window pixels: an ellipse or a rectangle.
+pub(crate) struct Shape {
+    pub round: bool,
+    pub rect: [i32; 4],
+}
+
+/// Limits the window to the parts the page draws, so clicks beside the wheel
+/// reach Explorer. No shapes: the whole window, for a dialog.
+pub(crate) fn set_region(shapes: &[Shape]) -> bool {
+    let hwnd = HWND_RAW.load(Ordering::Acquire);
+    if hwnd == 0 {
+        return false;
+    }
+    // SAFETY: regions are made, combined and freed here. After a successful
+    // SetWindowRgn the window owns the combined region, so it is not freed.
+    unsafe {
+        let region = if shapes.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            let all = CreateRectRgn(0, 0, 0, 0);
+            for shape in shapes {
+                let [left, top, right, bottom] = shape.rect;
+                let part = if shape.round {
+                    CreateEllipticRgn(left, top, right, bottom)
+                } else {
+                    CreateRectRgn(left, top, right, bottom)
+                };
+                CombineRgn(all, all, part, RGN_OR);
+                DeleteObject(part);
+            }
+            all
+        };
+        let set = SetWindowRgn(hwnd as _, region, 1) != 0;
+        if !set && !region.is_null() {
+            DeleteObject(region);
+        }
+        set
     }
 }
 

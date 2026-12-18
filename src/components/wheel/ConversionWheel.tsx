@@ -32,6 +32,8 @@ export type ConversionWheelProps = {
   hoverDelay?: number;
   /** Pointer events from outside the page: a held mouse button let go, or files dragged over or dropped. */
   external?: (handler: (kind: "over" | "drop" | "release", point: Point) => void) => () => void;
+  /** The drawn parts, after each change, so the rest of the window can let clicks through. */
+  onShape?: (parts: { round: boolean; rect: DOMRect }[]) => void;
   animation?: boolean;
 };
 
@@ -145,6 +147,22 @@ export function ConversionWheel(props: ConversionWheelProps) {
       element.close();
     };
   }, []);
+
+  // After the dialog above is open: a closed dialog has no size to measure.
+  // Dials, the faded parent and the hint, with room for the hover lift and shadow.
+  useLayoutEffect(() => {
+    const root = modal.current;
+    if (!root || !callbacks.current.onShape) return;
+    const grow = (r: DOMRect, by: number) => new DOMRect(r.x - by, r.y - by, r.width + 2 * by, r.height + 2 * by);
+    const parts: { round: boolean; rect: DOMRect }[] = [];
+    root.querySelectorAll<HTMLElement>(".cw-dial").forEach(dial => {
+      if (dial.classList.contains("cw-edge"))
+        dial.querySelectorAll<HTMLElement>(".cw-slice, .cw-hub").forEach(el => parts.push({ round: false, rect: grow(el.getBoundingClientRect(), 6) }));
+      else parts.push({ round: true, rect: grow(dial.getBoundingClientRect(), 10) });
+    });
+    root.querySelectorAll<HTMLElement>(".cw-hint").forEach(el => parts.push({ round: false, rect: grow(el.getBoundingClientRect(), 4) }));
+    callbacks.current.onShape(parts);
+  });
 
   useLayoutEffect(() => {
     focus(focusAfter.current);

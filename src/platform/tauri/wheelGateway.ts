@@ -13,6 +13,8 @@ export interface WheelShortcuts {
   drag: string;
 }
 
+export type WheelShape = { round: boolean; left: number; top: number; right: number; bottom: number };
+
 /** "release": the wheel button let go. "end": a drag ended. "over"/"drop": files dragged onto the wheel. */
 export type WheelPointer = { kind: "release" | "end" | "over" | "drop"; x: number; y: number };
 export interface WheelStatus extends WheelShortcuts {
@@ -26,6 +28,8 @@ export const wheelGateway = {
   configure: (shortcuts: WheelShortcuts) => transportInvoke<WheelStatus>("wheel_configure", { shortcuts }),
   /** Releases both keys while new ones are being recorded. */
   suspend: (suspended: boolean) => transportInvoke<void>("wheel_suspend", { suspended }),
+  /** Only these parts of the window take clicks, in window pixels. Empty: all of it. */
+  region: (shapes: WheelShape[]) => transportInvoke<void>("wheel_region", { shapes }),
   /** A key press handed this waiting window a selection. */
   onOpen: (handler: (opened: number) => void) => listen<number>("wheel://open", (e) => handler(e.payload)),
   /** Pointer events from outside the page: the wheel button, and files dragged over it. */

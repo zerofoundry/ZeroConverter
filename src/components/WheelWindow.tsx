@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { closeWheel, failWheel, focusWheel, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
+import { closeWheel, failWheel, focusWheel, setWheelRegion, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
 import { PdfDialog } from "./PdfDialog";
 import { ConversionWheel } from "./wheel/ConversionWheel";
 
@@ -43,12 +43,14 @@ function WheelWindow() {
       window.removeEventListener("blur", cancel);
     };
   }, []);
+  // A dialog needs the whole window again.
+  useEffect(() => { if (document) setWheelRegion([]); }, [document]);
   if (document) return <PdfDialog initial={document.inputs} locked={document.action} format={document.format}
     onClose={closeWheel} onSubmitted={() => {notifyQueue(); closeWheel();}}/>;
   if (choosing) return null;
   if (!model) return <button type="button" className="zc-wheel-loading" onClick={closeWheel}>{t("common.checking")}</button>;
   return <ConversionWheel title={model.title} subtitle={model.subtitle} items={model.items} anchor={model.anchor}
-    stacked={model.stacked} hoverDelay={model.prefs.delay}
+    stacked={model.stacked} hoverDelay={model.prefs.delay} onShape={setWheelRegion}
     external={handler => {
       const forward = (event: WheelPointer) => {
         if (event.kind !== "end") handler(event.kind, { x: event.x, y: event.y });

@@ -21,6 +21,9 @@ export function closeWheel() {
   const hide = () => {
     if (!done) {
       done = true;
+      // The next opening starts with the whole window, until its wheel is drawn.
+      lastRegion = "";
+      void wheelGateway.region([]).catch(() => {});
       void windowChrome.close();
     }
   };
@@ -94,6 +97,23 @@ export function watchPointer(handler: (event: WheelPointer) => void): () => void
     live = false;
     stop?.();
   };
+}
+
+let lastRegion = "";
+/** Reports the drawn parts of the wheel, in CSS pixels, so clicks beside it reach Explorer. */
+export function setWheelRegion(parts: { round: boolean; rect: DOMRect }[]) {
+  const scale = window.devicePixelRatio || 1;
+  const shapes = parts.map(({ round, rect }) => ({
+    round,
+    left: Math.floor(rect.left * scale),
+    top: Math.floor(rect.top * scale),
+    right: Math.ceil(rect.right * scale),
+    bottom: Math.ceil(rect.bottom * scale),
+  }));
+  const key = JSON.stringify(shapes);
+  if (key === lastRegion) return;
+  lastRegion = key;
+  void wheelGateway.region(shapes).catch(() => { lastRegion = ""; });
 }
 
 /** A wheel opened during a drag never had focus. A dialog after the drop needs it. */

@@ -105,6 +105,42 @@ pub async fn wheel_suspend(suspended: bool) -> Result<(), String> {
     }
 }
 
+/// One visible part of the wheel in window pixels.
+#[derive(serde::Deserialize)]
+pub struct ShapeDto {
+    pub round: bool,
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+/// Only the drawn parts of the wheel take clicks. An empty list restores the
+/// whole window. Off the main thread: setting a region waits for it.
+#[tauri::command]
+pub async fn wheel_region(window: WebviewWindow, shapes: Vec<ShapeDto>) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if window.label() != crate::wheel::LABEL || shapes.len() > 64 {
+            return Err("invalid".into());
+        }
+        let shapes: Vec<_> = shapes
+            .into_iter()
+            .map(|s| crate::wheel::Shape {
+                round: s.round,
+                rect: [s.left, s.top, s.right, s.bottom],
+            })
+            .collect();
+        crate::wheel::set_region(&shapes);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, shapes);
+        Err("unsupported".into())
+    }
+}
+
 /// Runs off the main thread, so the wheel never waits behind other windows.
 #[tauri::command]
 pub async fn wheel_source(
