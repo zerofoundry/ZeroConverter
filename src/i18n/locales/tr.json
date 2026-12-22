@@ -1,4 +1,17 @@
 {
+  "news": {
+    "title": "ZeroConverter’da neler yeni?",
+    "trailer": "Fragman önizlemesi",
+    "youtube": "Fragmanın tamamı YouTube’da",
+    "wheel": "Dönüştürme çarkı",
+    "wheelBody": "Dosyanın üzerinde orta tuşa basılı tut, istediğin biçimde bırak.",
+    "pdf": "PDF araçları",
+    "pdfBody": "PDF’leri birleştir, sayfaları ayır veya görsellerden PDF oluştur.",
+    "clipboard": "Panodan dönüştür",
+    "clipboardBody": "Bir görsel kopyala, kaydetmek istediğin klasörde Alt + V tuşlarına bas.",
+    "discord": "ZeroFoundry Discord’una katıl",
+    "start": "Başla"
+  },
   "studio": {
     "converter": "Dönüştürücü",
     "formats": "Tüm formatlar",

@@ -151,7 +151,7 @@ export function installBrowserPreviewMock() {
   mockIPC((cmd, args) => {
     switch (cmd) {
       case "get_app_status":
-        return { engine: "zero-core", version: "0.1.1" };
+        return { engine: "zero-core", version: "0.3.0" };
       case "get_app_capabilities":
         return capabilities;
       case "pdf_capabilities":
@@ -205,6 +205,10 @@ export function installBrowserPreviewMock() {
         return null;
       case "quick_job_info":
         return { name: "holiday-photo.png", source: "png", target: "webp", family: "image", large_bytes: null, max_size: null, options: optionsFor("image", "webp") };
+      case "plugin:store|get":
+        return [null, false];
+      case "plugin:window|is_visible":
+        return true;
       case "plugin:window|is_maximized":
         return false;
       // "Choose files" adds a sample video, which walks through the FFmpeg card.

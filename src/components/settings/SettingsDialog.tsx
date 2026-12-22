@@ -1,3 +1,5 @@
+import { NEWS_VERSION } from "../../application/useWhatsNew";
+import { WhatsNew } from "../WhatsNew";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LOCALES, type LanguagePreference } from "../../i18n/locales";
@@ -134,7 +136,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, v
             {section === "video" && <VideoSection />}
             {section === "appearance" && <AppearanceSection />}
             {section === "notifications" && <NotificationsSection />}
-            {section === "about" && <AboutSection version={version} />}
+            {open && section === "about" && <AboutSection version={version} />}
           </div>
         </div>
       </div>
@@ -556,6 +558,7 @@ const NotificationsSection: React.FC = () => {
 const AboutSection: React.FC<{ version: string }> = ({ version }) => {
   const { t } = useTranslation();
   const update = useAppUpdate();
+  const [showNews, setShowNews] = useState(false);
   const checkLabel =
     update.check === "checking"
       ? t("settings.updateChecking")
@@ -573,6 +576,12 @@ const AboutSection: React.FC<{ version: string }> = ({ version }) => {
         <p className="text-[12px] text-text-tertiary">{t("settings.version", { version })}</p>
       </div>
     </div>
+    {version === NEWS_VERSION && (
+      <button type="button" className="zc-btn zc-btn-sm zc-btn-secondary mt-4" onClick={() => setShowNews(true)}>
+        {t("news.title")}
+      </button>
+    )}
+    {showNews && <WhatsNew onClose={() => setShowNews(false)} />}
     <p className="mt-6 max-w-[52ch] text-[13px] leading-relaxed text-text-secondary">
       {t("settings.aboutBody")}
     </p>

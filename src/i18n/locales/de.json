@@ -1,4 +1,17 @@
 {
+  "news": {
+    "title": "Neu in ZeroConverter",
+    "trailer": "Trailer-Vorschau",
+    "youtube": "Ganzer Trailer auf YouTube",
+    "wheel": "Konvertierungsrad",
+    "wheelBody": "Halte die mittlere Maustaste über einer Datei und lass sie auf einem Format los.",
+    "pdf": "PDF-Werkzeuge",
+    "pdfBody": "PDFs zusammenfügen, Seiten extrahieren oder Bilder als PDF speichern.",
+    "clipboard": "Aus der Zwischenablage",
+    "clipboardBody": "Kopiere ein Bild und speichere es im Ordner mit Alt + V.",
+    "discord": "ZeroFoundry auf Discord",
+    "start": "Loslegen"
+  },
   "studio": {
     "converter": "Konverter",
     "formats": "Alle Formate",

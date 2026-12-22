@@ -104,3 +104,48 @@ test("a failed settings read retries and never replaces saved preferences with d
   await SettingsManager.save({ overwrite: true });
   assert.equal(writes[0].overwrite, true);
 });
+
+test("What's New waits for the visible main window, yields to work and remembers a single display", async () => {
+  let state, effect, tick, visible = false;
+  const storage = new Map();
+  const events = { addEventListener() {}, removeEventListener() {} };
+  const { useWhatsNew } = loadWindowModule("./useWhatsNew.ts", {
+    react: {
+      useState(initial) {
+        state ??= initial;
+        return [state, value => { state = value; }];
+      },
+      useEffect(fn) { effect = fn; },
+    },
+    "../platform/tauri/windowGateway": { windowChrome: { isVisible: async () => visible } },
+    "../platform/tauri/osGateway": {},
+  }, {
+    document: { ...events, hasFocus: () => true, querySelector: () => null },
+    window: { ...events, setTimeout(fn) { tick = fn; } },
+    clearTimeout() {},
+    localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+  });
+  const render = (busy = false, version = "0.3.0") => {
+    const close = useWhatsNew(version, { ready: true, busy });
+    effect();
+    return close;
+  };
+  render(false, "0.3.1");
+  assert.equal(tick, undefined);
+  render();
+  await tick();
+  assert.equal(storage.size, 0);
+  visible = true;
+  render(true);
+  assert.equal(render(), null);
+  assert.equal(storage.size, 0);
+  state = undefined;
+  render();
+  await tick();
+  assert.equal(typeof render(), "function");
+  assert.equal(render(true), null);
+  state = undefined;
+  render();
+  await tick();
+  assert.equal(render(), null);
+});

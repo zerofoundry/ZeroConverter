@@ -1,4 +1,17 @@
 {
+  "news": {
+    "title": "ZeroConverter 新功能",
+    "trailer": "预告片抢先看",
+    "youtube": "在 YouTube 观看完整预告片",
+    "wheel": "转换轮盘",
+    "wheelBody": "在文件上按住鼠标中键，移至目标格式后松开。",
+    "pdf": "PDF 工具",
+    "pdfBody": "合并 PDF、提取页面或将多张图片转为一个 PDF。",
+    "clipboard": "从剪贴板转换",
+    "clipboardBody": "复制图片后，在目标文件夹中按 Alt + V 即可保存。",
+    "discord": "加入 ZeroFoundry 的 Discord",
+    "start": "开始使用"
+  },
   "studio": {
     "converter": "转换器",
     "formats": "所有格式",

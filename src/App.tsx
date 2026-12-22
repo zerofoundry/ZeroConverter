@@ -22,6 +22,8 @@ declare global {
 }
 
 // Layout Components
+import { useWhatsNew } from "./application/useWhatsNew";
+import { WhatsNew } from "./components/WhatsNew";
 import { TopBar } from "./components/layout/TopBar";
 import { LeftRail } from "./components/layout/LeftRail";
 
@@ -188,6 +190,12 @@ function App() {
     };
   }, [converter.devLoadMockPendingFiles, converter.devClearMockPendingFiles]);
 
+  const news = useWhatsNew(status?.version, {
+    ready: !statusLoading && !capsLoading && !!capabilities && !capsError,
+    busy: isDragging || pdfOpen || converter.isProcessing || converter.pendingFiles.length > 0 ||
+      converter.jobs.length > 0 || activityOpen || settingsOpen,
+  });
+
   // 6. Startup: the mark and ring until the core has answered.
   if (statusLoading || (!capsError && (capsLoading || !capabilities))) {
     return <StartupScreen />;
@@ -271,6 +279,7 @@ function App() {
           {t("pdfTools.title")}
         </button>
       </nav>
+      {news && <WhatsNew onClose={news} />}
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

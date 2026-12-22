@@ -1,4 +1,17 @@
 {
+  "news": {
+    "title": "Novedades de ZeroConverter",
+    "trailer": "Avance del tráiler",
+    "youtube": "Tráiler completo en YouTube",
+    "wheel": "Rueda de conversión",
+    "wheelBody": "Mantén pulsado el botón central sobre un archivo y suéltalo en un formato.",
+    "pdf": "Herramientas PDF",
+    "pdfBody": "Combina PDF, extrae páginas o convierte imágenes en un PDF.",
+    "clipboard": "Convertir desde el portapapeles",
+    "clipboardBody": "Copia una imagen y pulsa Alt + V en una carpeta para guardarla allí.",
+    "discord": "Únete a ZeroFoundry en Discord",
+    "start": "Empezar"
+  },
   "studio": {
     "converter": "Convertidor",
     "formats": "Todos los formatos",

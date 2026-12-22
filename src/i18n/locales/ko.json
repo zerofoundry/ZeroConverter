@@ -1,4 +1,17 @@
 {
+  "news": {
+    "title": "ZeroConverter의 새로운 기능",
+    "trailer": "예고편 미리보기",
+    "youtube": "전체 예고편은 YouTube에서",
+    "wheel": "변환 휠",
+    "wheelBody": "파일 위에서 마우스 가운데 버튼을 누른 채 원하는 형식에서 놓으세요.",
+    "pdf": "PDF 도구",
+    "pdfBody": "PDF를 병합하거나 페이지를 추출하고 이미지를 PDF로 만드세요.",
+    "clipboard": "클립보드에서 변환",
+    "clipboardBody": "이미지를 복사하고 저장할 폴더에서 Alt + V를 누르세요.",
+    "discord": "ZeroFoundry Discord 참여",
+    "start": "시작하기"
+  },
   "studio": {
     "converter": "변환기",
     "formats": "모든 형식",

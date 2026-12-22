@@ -1,4 +1,17 @@
 {
+  "news": {
+    "title": "ZeroConverter の新機能",
+    "trailer": "予告編の一部を見る",
+    "youtube": "予告編の全編は YouTube で",
+    "wheel": "変換ホイール",
+    "wheelBody": "ファイルの上でマウスの中ボタンを押し、変換先の形式の上で離します。",
+    "pdf": "PDF ツール",
+    "pdfBody": "PDF の結合、ページの抽出、画像からの PDF 作成ができます。",
+    "clipboard": "クリップボードから変換",
+    "clipboardBody": "画像をコピーし、保存先フォルダーで Alt + V を押します。",
+    "discord": "ZeroFoundry の Discord に参加",
+    "start": "始める"
+  },
   "studio": {
     "converter": "変換",
     "formats": "すべての形式",

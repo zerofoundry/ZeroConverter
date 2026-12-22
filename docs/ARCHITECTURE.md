@@ -165,3 +165,7 @@ Text lives in `src/i18n/locales/<code>.json`, one file per language (English is 
 - `api/bridge.rs`, `rename_convert/mod.rs` and `rename_convert/apply.rs` are large and could be split, each as a move behind the existing tests.
 - A result does not say whether its output name was deduplicated (`name (1).png`) or replaced an existing file; the inspector cannot show it yet.
 - The React wiring (event order, memo comparators, which button is disabled when) has no automated test; it is covered by `docs/SMOKE_TEST.md`.
+
+### Release highlights
+
+The 0.3.0 main window shows What's New once when focused, visible and idle. The localStorage flag `zeroconverter-news-0.3.0` is local to the webview profile. Settings → About can reopen it. The poster and silent trailer excerpt ship locally. Only an explicit click on the YouTube or Discord link opens the external browser, restricted to the ZeroFoundry channel and invite by the main-window capability in `src-tauri/capabilities/community.json`.
