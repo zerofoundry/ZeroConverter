@@ -5,7 +5,7 @@
   "permissions": [
     { "identifier": "opener:allow-open-url", "allow": [
       { "url": "https://discord.gg/TuhHrvcufe" },
-      { "url": "https://youtu.be/xr-Rq5v7vFM" }
+      { "url": "https://youtu.be/PZq7PHGsgYQ" }
     ] }
   ]
 }

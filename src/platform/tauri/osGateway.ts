@@ -14,5 +14,5 @@ export const communityUrl = "https://discord.gg/TuhHrvcufe";
 export const openCommunity = () => openUrl(communityUrl);
 
 /** The 0.3 trailer. capabilities/community.json must allow the same address. */
-export const trailerUrl = "https://youtu.be/xr-Rq5v7vFM";
+export const trailerUrl = "https://youtu.be/PZq7PHGsgYQ";
 export const openTrailer = () => openUrl(trailerUrl);
