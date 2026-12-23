@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { closeWheel, failWheel, focusWheel, giveUp, setWheelRegion, watchDialogRegion, loadWheel, notifyQueue, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
+import { closeWheel, focusWheel, giveUp, setWheelRegion, watchDialogRegion, loadWheel, notifyQueue, runChoice, watchOpenings, watchPointer, withinTime, type WheelDocument, type WheelPointer } from "../application/desktopWheel";
 import { PdfDialog } from "./PdfDialog";
 import { ConversionWheel } from "./wheel/ConversionWheel";
 
@@ -99,7 +99,7 @@ function WheelWindow() {
       setChoosing(true);
       // A folder picker or a prompt may follow: nothing of the wheel may catch clicks meanwhile.
       setWheelRegion([]);
-      void model.run(id).then(closeWheel,failWheel);
+      void runChoice(() => model.run(id));
     }}
   />;
 }

@@ -63,10 +63,23 @@ export function giveUp(error: unknown) {
 }
 
 export async function failWheel() {
+  const failed = current;
   try {
     await receiptGateway.show({ tone: "warning", title: "ZeroConverter", body: i18n.t("native.wheel.unavailable") });
   } finally {
-    closeWheel();
+    if (failed === current) closeWheel();
+  }
+}
+
+/** Runs a choice, then closes its wheel. A newer wheel opened over a prompt of this one stays. */
+export async function runChoice(choice: () => Promise<void>) {
+  const mine = current;
+  try {
+    await choice();
+    if (mine === current) closeWheel();
+  } catch {
+    if (mine === current) await failWheel();
+    else await receiptGateway.show({ tone: "warning", title: "ZeroConverter", body: i18n.t("native.wheel.unavailable") });
   }
 }
 
@@ -194,7 +207,7 @@ export function watchDialogRegion(dialog: Element): () => void {
 export const focusWheel = () => void windowChrome.focus().catch(() => {});
 
 export async function loadWheel() {
-  const { paths: captured, hit, clipboard, anchor: [x, y], drag, quiet, folder: shown } = await converterClient.wheelSource();
+  const { paths: captured, hit, clipboard, anchor: [x, y], drag, quiet, opened, folder: shown } = await converterClient.wheelSource();
   // A PDF under the pointer in a mixed selection is what was meant, as below.
   let paths = hit && !onlyPdfs(captured) && onlyPdfs([hit]) ? [hit] : captured;
   const prefs = loadPreferences();
@@ -272,7 +285,7 @@ export async function loadWheel() {
         ...action.options,
         input_path: file.path, output_format: action.target, output_folder: folder,
         confirm_large: file.size_bytes > LARGE_INPUT_BYTES, overwrite: false, recycle_original: false,
-      })));
+      })), opened);
       notifyQueue();
     },
   };

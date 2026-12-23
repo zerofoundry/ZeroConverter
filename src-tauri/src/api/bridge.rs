@@ -243,18 +243,6 @@ pub async fn list_jobs(state: State<'_, AppState>) -> Result<Vec<JobStatusDto>, 
 }
 
 #[tauri::command]
-pub async fn get_job_status(
-    job_id: String,
-    state: State<'_, AppState>,
-) -> Result<JobStatusDto, AppError> {
-    state
-        .jobs
-        .get_job(&job_id)
-        .map(JobStatusDto::from)
-        .ok_or_else(|| AppError::Execute(format!("Job {} not found", job_id)))
-}
-
-#[tauri::command]
 pub async fn cancel_job(job_id: String, state: State<'_, AppState>) -> Result<(), AppError> {
     state.jobs.cancel_job(&job_id)
 }

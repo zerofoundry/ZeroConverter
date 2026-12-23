@@ -5,7 +5,9 @@
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-    System::Threading::GetCurrentThreadId,
+    System::Threading::{
+        GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
+    },
     UI::{
         Input::KeyboardAndMouse::{
             GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MIDDLEDOWN,
@@ -106,6 +108,9 @@ fn run(keyboard: bool, ready: std::sync::mpsc::SyncSender<()>) {
     // SAFETY: hooks are set and removed on this thread, which pumps messages
     // until it is told to quit. No pointer outlives the call that gets it.
     unsafe {
+        // Every mouse move in Windows waits for this thread, also while a
+        // batch keeps every core busy.
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         let mut msg: MSG = std::mem::zeroed();
         PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
         let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), std::ptr::null_mut(), 0);
@@ -295,8 +300,25 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
     unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
 }
 
-/// Gives a press that was not on a file back to Explorer, as a plain click.
-pub(crate) fn hand_back() {
+/// A replayed click lands where the pointer is now. Reading the files can
+/// take a while in a slow window, and by then that may be another program: a
+/// middle click there closes a browser tab.
+fn still_meant(pressed: (i32, i32), now: (i32, i32), age_ms: u32) -> bool {
+    let near = |a: i32, b: i32| a.abs_diff(b) <= 16;
+    age_ms <= 1000 && near(pressed.0, now.0) && near(pressed.1, now.1)
+}
+
+/// Gives a press that was not on a file back to Explorer, as a plain click,
+/// or drops it when it would reach something else.
+pub(crate) fn hand_back(pressed: (i32, i32), age_ms: u32) {
+    let mut now = POINT { x: 0, y: 0 };
+    // SAFETY: writes one POINT.
+    if unsafe { GetCursorPos(&mut now) } == 0
+        || !still_meant(pressed, (now.x, now.y), age_ms)
+        || !shell_at(now.x, now.y)
+    {
+        return;
+    }
     let (down, up, data) = match BUTTON.load(Ordering::Acquire) {
         1 => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, 0),
         b @ (2 | 3) => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, b - 1),
@@ -344,6 +366,14 @@ mod tests {
         for bad in ["Shift", "Ctrl", "Alt", "Esc", "k", "F13", "KK", "Alt+Q"] {
             assert_eq!(parse_drag_key(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_click_is_only_handed_back_soon_and_in_place() {
+        assert!(still_meant((100, 100), (104, 97), 80));
+        assert!(!still_meant((100, 100), (100, 100), 1500));
+        assert!(!still_meant((100, 100), (900, 100), 80));
+        assert!(!still_meant((-1900, 40), (20, 40), 80), "other monitor");
     }
 
     #[test]

@@ -67,11 +67,6 @@ pub struct JobProgressDto {
     pub percent: Option<f32>,
 }
 
-#[derive(Serialize)]
-pub struct StartJobResultDto {
-    pub job_id: String,
-}
-
 #[derive(Debug, Deserialize)]
 pub struct ConversionSubmitDto {
     pub input_path: String,

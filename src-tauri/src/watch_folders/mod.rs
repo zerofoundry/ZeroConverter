@@ -244,6 +244,9 @@ pub struct WatchFolders {
     pub enabled: AtomicBool,
     pub folder_badges: AtomicBool,
     quitting: AtomicBool,
+    /// The saved rules could not be read at start. The list in memory is then
+    /// not the user's, and must not be written over theirs.
+    rules_unread: AtomicBool,
     shutdown_token: Mutex<CancellationToken>,
     data_dir: Mutex<Option<PathBuf>>,
     rules: Mutex<Vec<WatchFolderRule>>,
@@ -309,6 +312,7 @@ impl WatchFolders {
             enabled: AtomicBool::new(true),
             folder_badges: AtomicBool::new(true),
             quitting: AtomicBool::new(false),
+            rules_unread: AtomicBool::new(false),
             shutdown_token: Mutex::new(CancellationToken::new()),
             data_dir: Mutex::new(None),
             rules: Mutex::new(Vec::new()),
@@ -576,11 +580,18 @@ impl WatchFolders {
     }
 
     fn load_rules(&self, app: &AppHandle) {
-        let settings = crate::settings::load(app);
+        let saved = crate::settings::load_saved(app);
+        let unread = saved.is_none();
+        let settings = saved.unwrap_or_else(crate::settings::safe_defaults);
         self.enabled
             .store(settings.auto_convert_folders, Ordering::Relaxed);
         self.folder_badges
             .store(settings.folder_badges, Ordering::Relaxed);
+        if unread {
+            // The history stays too: it belongs to the rules not read.
+            self.rules_unread.store(true, Ordering::Relaxed);
+            return;
+        }
 
         let (sanitized, dirty) = self.sanitize_loaded_rules(settings.watch_folders);
         {
@@ -690,6 +701,9 @@ impl WatchFolders {
     /// settings lock, so two saves at once can never write an older list
     /// over a newer one.
     fn persist_rules(&self, app: &AppHandle) -> Result<(), String> {
+        if self.rules_unread.load(Ordering::Relaxed) {
+            return Err("Your saved folders could not be read when ZeroConverter started, so nothing was changed. Quit ZeroConverter from the tray and start it again.".into());
+        }
         crate::settings::save(app, |s| {
             s.watch_folders = self.rules.lock().unwrap_or_else(|e| e.into_inner()).clone();
         })

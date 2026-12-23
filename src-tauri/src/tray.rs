@@ -9,6 +9,43 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
+/// Whether closing may go on: yes when the queue is idle, otherwise the
+/// user's answer. Waits for that answer: never call it on the main thread.
+pub fn may_stop_conversions(app: &AppHandle) -> bool {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    static ASKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if app.state::<crate::AppState>().jobs.unfinished() == 0 {
+        return true;
+    }
+    // A second Quit while the question is open adds no second question.
+    if ASKING.swap(true, Ordering::AcqRel) {
+        return false;
+    }
+    let yes = app
+        .dialog()
+        .message(crate::i18n::tr("closing.body", &[]))
+        .title("ZeroConverter")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            crate::i18n::tr("closing.stop", &[]),
+            crate::i18n::tr("closing.keep", &[]),
+        ))
+        .blocking_show();
+    ASKING.store(false, Ordering::Release);
+    yes
+}
+
+/// Ends all work before the app closes: a file swap under way finishes, and
+/// queue and wheel jobs are cancelled, so no FFmpeg process or scratch folder
+/// is left behind.
+pub fn stop_work(app: &AppHandle) {
+    crate::watch_folders::state(app).shut_down(SHUTDOWN_WAIT);
+    crate::rename_convert::state(app).shut_down(SHUTDOWN_WAIT);
+    app.state::<crate::AppState>()
+        .jobs
+        .cancel_all(SHUTDOWN_WAIT);
+}
+
 const TRAY_ID: &str = "zc-tray";
 
 /// How long Quit and an update wait for a file swap under way.
@@ -154,12 +191,12 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                 refresh(app);
             }
             "quit" => {
-                // Let a file swap under way finish first (a few seconds at most).
                 let app = app.clone();
                 std::thread::spawn(move || {
-                    crate::watch_folders::state(&app).shut_down(SHUTDOWN_WAIT);
-                    crate::rename_convert::state(&app).shut_down(SHUTDOWN_WAIT);
-                    app.exit(0);
+                    if may_stop_conversions(&app) {
+                        stop_work(&app);
+                        app.exit(0);
+                    }
                 });
             }
             _ => {}

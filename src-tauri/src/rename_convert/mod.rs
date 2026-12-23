@@ -1283,13 +1283,23 @@ impl RenameConvert {
         builtin.chain(extra).collect()
     }
 
-    /// Saves the added folders and starts or stops listening right away.
-    pub fn set_extra_folders(&self, app: &AppHandle, extra: Vec<String>) -> Result<(), String> {
-        let saved = crate::settings::save(app, |s| s.rename_folders = extra.clone());
+    /// Changes the saved list of added folders and starts or stops listening
+    /// right away. The change is made to the list in the file, so one that
+    /// could not be read is never replaced.
+    pub fn edit_extra_folders(
+        &self,
+        app: &AppHandle,
+        change: impl FnOnce(&mut Vec<String>),
+    ) -> Result<(), String> {
+        let mut extra = Vec::new();
+        crate::settings::save(app, |s| {
+            change(&mut s.rename_folders);
+            extra = s.rename_folders.clone();
+        })?;
         if let Some(watcher) = self.watcher.get() {
             watcher.set_folders(&self.all_folders(&extra));
         }
-        saved
+        Ok(())
     }
 
     fn known(&self, id: &str) -> bool {

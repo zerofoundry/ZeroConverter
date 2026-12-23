@@ -217,7 +217,6 @@ pub fn run() {
             api::bridge::preflight_conversion,
             api::bridge::get_queue_status,
             api::bridge::list_jobs,
-            api::bridge::get_job_status,
             api::bridge::cancel_job,
             api::bridge::purge_jobs,
             api::bridge::get_files_metadata,

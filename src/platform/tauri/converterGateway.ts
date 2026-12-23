@@ -60,8 +60,8 @@ export interface WheelSource {
 
 export const converterGateway = {
   wheelSource: () => transportInvoke<WheelSource>("wheel_source"),
-  wheelSubmit: (conversions: BatchItemRequest[]) =>
-    transportInvoke<string[]>("wheel_submit", { request: { conversions } }),
+  wheelSubmit: (conversions: BatchItemRequest[], opened: number) =>
+    transportInvoke<string[]>("wheel_submit", { request: { conversions }, opened }),
   async getAppStatus() {
     return await transportInvoke<any>("get_app_status");
   },
@@ -113,10 +113,6 @@ export const converterGateway = {
 
   async listJobs(): Promise<JobStatusDto[]> {
     return await transportInvoke<JobStatusDto[]>("list_jobs");
-  },
-
-  async getJobStatus(jobId: string): Promise<JobStatusDto> {
-    return await transportInvoke<JobStatusDto>("get_job_status", { jobId });
   },
 
   async cancelJob(jobId: string): Promise<void> {

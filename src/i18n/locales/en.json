@@ -453,7 +453,13 @@
       "conflict": "Shortcut unavailable. Choose another key.",
       "noImage": "Copy an image and try again.",
       "noSelection": "Point at a local file in Explorer or on the desktop.",
+      "tooMany": "Too many files are selected for the wheel (512 at most). Select fewer, or add them in the ZeroConverter window.",
       "unavailable": "No conversion available for this selection."
+    },
+    "closing": {
+      "body": "Conversions are still running. If you close ZeroConverter now, they stop and their results are not saved. Your original files stay.",
+      "stop": "Stop and close",
+      "keep": "Keep converting"
     },
     "tray": {
       "open": "Open ZeroConverter",

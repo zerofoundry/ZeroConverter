@@ -549,7 +549,12 @@ fn read(origin: Source, point: POINT) -> Result<Snapshot> {
             });
         }
         if !(1..=512).contains(&count) {
-            return Err("selection_limit");
+            // A click on empty space was not about these files.
+            return Err(if hit.is_some() {
+                "selection_limit"
+            } else {
+                "selection_limit_not_on_item"
+            });
         }
         let selected = folder.GetSelection(false).map_err(|_| "selection")?;
         if selected.GetCount().ok() != Some(count as u32) {

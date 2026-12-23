@@ -125,6 +125,7 @@ export function usePdfTools(initial: string[], onSubmitted: (id: string) => void
     setDocuments([]);
     setImages([]);
     setPages("");
+    setInspection(undefined);
     onSubmitted(id);
   });
   return {

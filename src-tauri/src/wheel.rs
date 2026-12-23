@@ -472,8 +472,14 @@ fn listen(app: &AppHandle) {
                 match open(app, Trigger::Button { x, y }) {
                     Ok(()) => pressed = Some(Instant::now()),
                     Err(Refused::OnWheel) => debug("wheel: press on the wheel itself"),
-                    // Not a file: Explorer gets its click after all.
-                    Err(_) => wheel_input::hand_back(),
+                    Err(Refused::Because(code @ TOO_MANY)) => warning(app, code),
+                    // Not a file: Explorer gets its click after all, unless
+                    // the pointer has left the place it was meant for.
+                    Err(_) => {
+                        // SAFETY: a plain query.
+                        let age = (unsafe { GetTickCount64() } as u32).wrapping_sub(msg.time);
+                        wheel_input::hand_back((x, y), age);
+                    }
                 }
             }
             wheel_input::BUTTON_UP => {
@@ -644,6 +650,9 @@ fn pointer(app: &AppHandle, kind: &str, x: i32, y: i32) {
     }
 }
 
+/// More files are selected than one wheel takes.
+const TOO_MANY: &str = "wheel.tooMany";
+
 fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
     const ERROR: &str = "wheel.unavailable";
     let started = Instant::now();
@@ -701,6 +710,10 @@ fn open(app: &AppHandle, trigger: Trigger) -> Result<(), Refused> {
                 // were read: that press was meant for the wheel.
                 if matches!(trigger, Trigger::Button { .. }) && ours_at(source_x, source_y) {
                     Refused::OnWheel
+                } else if reason == "selection_limit"
+                    || (!quiet && reason == "selection_limit_not_on_item")
+                {
+                    Refused::Because(TOO_MANY)
                 // A click or drag that was not about a file is left alone.
                 } else if quiet {
                     Refused::Elsewhere

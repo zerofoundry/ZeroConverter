@@ -453,7 +453,13 @@
       "conflict": "Kısayol kullanılamıyor. Başka bir tuş seçin.",
       "noImage": "Bir görsel kopyalayıp tekrar deneyin.",
       "noSelection": "Gezgin’de veya masaüstünde imleci yerel bir dosyanın üzerine getirin.",
+      "tooMany": "Çark için çok fazla dosya seçili (en çok 512). Daha az dosya seçin ya da dosyaları ZeroConverter penceresine ekleyin.",
       "unavailable": "Bu seçim için dönüşüm yapılamıyor."
+    },
+    "closing": {
+      "body": "Dönüştürmeler sürüyor. ZeroConverter'ı şimdi kapatırsanız durdurulur ve sonuçları kaydedilmez. Orijinal dosyalarınız yerinde kalır.",
+      "stop": "Durdur ve kapat",
+      "keep": "Dönüştürmeye devam et"
     },
     "tray": {
       "open": "ZeroConverter'ı aç",

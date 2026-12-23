@@ -99,10 +99,6 @@ export const converterClient = {
     return await converterGateway.listJobs();
   },
 
-  async getJobStatus(jobId: string): Promise<JobStatusDto> {
-    return await converterGateway.getJobStatus(jobId);
-  },
-
   async cancelJob(jobId: string): Promise<void> {
     return await converterGateway.cancelJob(jobId);
   },

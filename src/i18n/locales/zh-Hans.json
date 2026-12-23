@@ -446,7 +446,13 @@
       "conflict": "快捷键不可用，请选择其他按键。",
       "noImage": "请复制图片后重试。",
       "noSelection": "请将指针移到资源管理器或桌面上的本地文件上。",
+      "tooMany": "所选文件过多，转盘最多支持 512 个。请减少选择，或在 ZeroConverter 窗口中添加。",
       "unavailable": "无法转换所选内容。"
+    },
+    "closing": {
+      "body": "仍有转换正在进行。如果现在关闭 ZeroConverter，转换将停止，结果不会保存。原始文件会保留。",
+      "stop": "停止并关闭",
+      "keep": "继续转换"
     },
     "tray": {
       "open": "打开 ZeroConverter",

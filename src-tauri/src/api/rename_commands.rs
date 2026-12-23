@@ -83,18 +83,18 @@ pub fn rename_convert_add_folder(app: AppHandle, path: String) -> Result<(), Str
     if !dir.is_absolute() || !dir.is_dir() {
         return Err("Choose an existing folder.".into());
     }
-    let mut extra = crate::settings::load(&app).rename_folders;
-    if !extra.iter().any(|p| p.eq_ignore_ascii_case(&path)) {
-        extra.push(path);
-    }
-    rename_convert::state(&app).set_extra_folders(&app, extra)
+    rename_convert::state(&app).edit_extra_folders(&app, |extra| {
+        if !extra.iter().any(|p| p.eq_ignore_ascii_case(&path)) {
+            extra.push(path);
+        }
+    })
 }
 
 #[tauri::command]
 pub fn rename_convert_remove_folder(app: AppHandle, path: String) -> Result<(), String> {
-    let mut extra = crate::settings::load(&app).rename_folders;
-    extra.retain(|p| !p.eq_ignore_ascii_case(&path));
-    rename_convert::state(&app).set_extra_folders(&app, extra)
+    rename_convert::state(&app).edit_extra_folders(&app, |extra| {
+        extra.retain(|p| !p.eq_ignore_ascii_case(&path));
+    })
 }
 
 #[tauri::command]

@@ -460,7 +460,13 @@
       "conflict": "Raccourci indisponible. Choisissez une autre touche.",
       "noImage": "Copiez une image et réessayez.",
       "noSelection": "Pointez sur un fichier local dans l’Explorateur ou sur le Bureau.",
+      "tooMany": "Trop de fichiers sont sélectionnés pour la roue (512 au maximum). Sélectionnez-en moins ou ajoutez-les dans la fenêtre de ZeroConverter.",
       "unavailable": "Impossible de convertir cette sélection."
+    },
+    "closing": {
+      "body": "Des conversions sont encore en cours. Si vous fermez ZeroConverter maintenant, elles s’arrêtent et leurs résultats ne sont pas enregistrés. Vos fichiers d’origine sont conservés.",
+      "stop": "Arrêter et fermer",
+      "keep": "Continuer la conversion"
     },
     "tray": {
       "open": "Ouvrir ZeroConverter",

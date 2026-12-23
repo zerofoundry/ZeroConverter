@@ -243,7 +243,21 @@ fn decode(format: Format, data: &[u8]) -> Result<DynamicImage, &'static str> {
     if dword(20) != 0 && dword(20) as usize != size {
         return Err(INVALID);
     }
-    let pixels = data.get(header..header + size).ok_or(INVALID)?;
+    // Windows can repeat the colour masks between a V5 header and the pixels
+    // when it makes the V5 form itself from an older one.
+    let masks = &info[40..52.min(header)];
+    let start = if alpha && data.get(header..header + 12) == Some(masks) {
+        header + 12
+    } else {
+        header
+    };
+    let pixels = data
+        .get(start..start + size)
+        .or_else(|| data.get(header..header + size))
+        .ok_or(INVALID)?;
+    // An alpha channel of only zeros means "not filled in": nobody copies a
+    // fully invisible picture.
+    let alpha = alpha && pixels.chunks_exact(4).any(|p| p[3] != 0);
     let mut out = RgbaImage::new(width as u32, height);
     for (y, row) in out.rows_mut().enumerate() {
         let source = if signed_height < 0 {
@@ -344,6 +358,19 @@ mod tests {
         assert!(second.path().is_file());
         drop(second);
         assert_eq!(root.path().read_dir().unwrap().count(), 0);
+    }
+
+    #[test]
+    fn v5_made_by_windows_from_an_older_bitmap_is_opaque_and_in_place() {
+        let mut bytes = dib(true, 32, -2);
+        *bytes.last_mut().unwrap() = 0; // no alpha anywhere
+        let expected = [1, 2, 3, 255, 4, 5, 6, 255];
+        let image = decode(Format::DibV5, &bytes).unwrap();
+        assert_eq!(image.as_bytes(), &expected);
+        let masks = bytes[40..52].to_vec();
+        bytes.splice(124..124, masks);
+        let image = decode(Format::DibV5, &bytes).unwrap();
+        assert_eq!(image.as_bytes(), &expected);
     }
 
     #[test]

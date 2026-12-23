@@ -453,7 +453,13 @@
       "conflict": "Tastenkürzel nicht verfügbar. Andere Taste wählen.",
       "noImage": "Bild kopieren und erneut versuchen.",
       "noSelection": "Zeige im Explorer oder auf dem Desktop auf eine lokale Datei.",
+      "tooMany": "Für das Rad sind zu viele Dateien ausgewählt (höchstens 512). Wähle weniger aus oder füge sie im ZeroConverter-Fenster hinzu.",
       "unavailable": "Diese Auswahl lässt sich nicht konvertieren."
+    },
+    "closing": {
+      "body": "Es laufen noch Konvertierungen. Wenn du ZeroConverter jetzt schließt, werden sie abgebrochen und ihre Ergebnisse nicht gespeichert. Deine Originaldateien bleiben erhalten.",
+      "stop": "Abbrechen und schließen",
+      "keep": "Weiter konvertieren"
     },
     "tray": {
       "open": "ZeroConverter öffnen",

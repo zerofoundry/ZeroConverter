@@ -222,12 +222,18 @@ pub async fn wheel_submit(
     window: WebviewWindow,
     state: State<'_, AppState>,
     request: BatchSubmissionRequestDto,
+    opened: u64,
 ) -> Result<Vec<String>, String> {
     #[cfg(windows)]
     {
         let session = {
             let mut current = crate::wheel::CURRENT.lock().map_err(|_| "busy")?;
-            if current.as_ref().is_none_or(|s| s.label != window.label()) {
+            // A prompt can outlive its wheel: its answer must not use up the
+            // files of a wheel opened meanwhile.
+            if current
+                .as_ref()
+                .is_none_or(|s| s.label != window.label() || s.opened != opened)
+            {
                 return Err("expired".into());
             }
             current.take().ok_or("expired")?
@@ -254,7 +260,7 @@ pub async fn wheel_submit(
     }
     #[cfg(not(windows))]
     {
-        let _ = (window, state, request);
+        let _ = (window, state, request, opened);
         Err("unsupported".into())
     }
 }
