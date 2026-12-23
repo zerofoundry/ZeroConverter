@@ -13,6 +13,6 @@ export async function openCompletedOutput(jobId: string): Promise<void> {
 export const communityUrl = "https://discord.gg/TuhHrvcufe";
 export const openCommunity = () => openUrl(communityUrl);
 
-/** The channel, not one video: the link is right before, during and after the premiere. */
-export const trailerUrl = "https://www.youtube.com/@zerofoundryhq";
+/** The 0.3 trailer. capabilities/community.json must allow the same address. */
+export const trailerUrl = "https://youtu.be/xr-Rq5v7vFM";
 export const openTrailer = () => openUrl(trailerUrl);
