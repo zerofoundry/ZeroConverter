@@ -11,7 +11,22 @@
 - Each file in the queue can have its own target format. Tick several files to change them together.
 - Click the preview to open a viewer with zoom and arrow keys.
 - **What's New** opens once after the update, with a short trailer clip. The full trailer on YouTube and the Discord invite open only when you click them. Settings › About shows it again.
+- Closing ZeroConverter or installing an update while files are converting now asks first, then stops the work cleanly.
 - ICO output has size, fit and crop choices. Pictures larger than 256 px are fitted instead of refused, and the icon size no longer affects other pictures in the same batch.
+
+### Fixed
+
+- Transparent PNG, WebP, AVIF and PSD pictures get a white background in JPG instead of a black one.
+- TIFF files with several pages and animated WebP files are refused with a clear message. Before, only the first page or frame was kept and the conversion was reported as complete.
+- Radiance HDR pictures no longer come out much too dark in PNG, JPG and other formats, and pictures saved as HDR no longer come out too bright.
+- Color profiles (Display P3, Adobe RGB) are kept in PNG, JPG, WebP and TIFF, so photos no longer look dull after conversion.
+- HDR AVIF photos are refused, like HDR HEIC photos, instead of being converted with wrong colors.
+- A recording too long for WAV (over 4 GiB) is refused instead of producing a file that stops early.
+- Images to PDF: rotated JPG photos keep their original quality, and HEIC and AVIF pages take far less space, so many more phone photos fit in one PDF.
+- Settings that another program holds for a moment at start are read again, and folders that could not be read are never replaced by an empty list.
+- A damaged file that crashes a format check now fails on its own instead of leaving the queue running for ever.
+- Very large MP4 and MOV files (over 8 GB) can no longer be stopped as "stuck" while they are being finished.
+- The FFmpeg download points to a build that is still available.
 
 ## 0.2.5
 

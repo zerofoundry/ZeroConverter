@@ -77,6 +77,7 @@ For Explorer issues, enable `ZC_DEBUG_RENAME=1` in a test session. Record the ac
 ## Stopping and closing
 
 30. Turn rename-to-convert on, rename a large file, and quit from the tray at once. The app closes within a few seconds; the file is either converted or back under its old name, never missing. Also rename `d.png` to `d.webp+` and quit from the tray at once: the window does not stay open, and the file is `d.png` or `d.webp+`, never missing.
+    Then convert a long video from the queue and choose Quit. A question appears; **Keep converting** changes nothing, **Stop and close** closes the app, and no `ffmpeg.exe` is left in Task Manager.
 31. Start the app again. No `.zc-*` or `zero_tmp_*` folders are left next to the files you converted.
 
 ## Uninstall (installed builds only)
