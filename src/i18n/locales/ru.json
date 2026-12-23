@@ -9,7 +9,7 @@
     "pdfBody": "Объединяйте PDF, извлекайте страницы или создавайте PDF из изображений.",
     "clipboard": "Из буфера обмена",
     "clipboardBody": "Скопируйте изображение и нажмите Alt + V в нужной папке.",
-    "discord": "ZeroFoundry в Discord",
+    "discord": "ZeroSmith в Discord",
     "start": "Начать"
   },
   "studio": {
@@ -417,7 +417,7 @@
     "soundPick": "Звук",
     "volume": "Громкость",
     "preview": "Прослушать",
-    "version": "Версия {{version}} · ZeroFoundry",
+    "version": "Версия {{version}} · ZeroSmith",
     "aboutBody": "Конвертирует изображения, текстуры, HDR и аудио на этом компьютере, на всех ядрах процессора. Ничего не загружается в сеть.",
     "aboutLicense": "Открытый исходный код по лицензии MIT. Для кодирования MP3 используется LAME под GNU LGPL; шрифты интерфейса Inter, JetBrains Mono и Space Grotesk распространяются по SIL Open Font License. Уведомления и тексты лицензий лежат в папке licenses рядом с программой.",
     "updatesTitle": "Обновления",

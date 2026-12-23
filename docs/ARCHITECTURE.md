@@ -168,4 +168,4 @@ Text lives in `src/i18n/locales/<code>.json`, one file per language (English is 
 
 ### Release highlights
 
-The 0.3.0 main window shows What's New once when focused, visible and idle. The localStorage flag `zeroconverter-news-0.3.0` is local to the webview profile. Settings → About can reopen it. The poster and silent trailer excerpt ship locally. Only an explicit click on the YouTube or Discord link opens the external browser, restricted to the ZeroFoundry channel and invite by the main-window capability in `src-tauri/capabilities/community.json`.
+The 0.3.0 main window shows What's New once when focused, visible and idle. The localStorage flag `zeroconverter-news-0.3.0` is local to the webview profile. Settings → About can reopen it. The poster and silent trailer excerpt ship locally. Only an explicit click on the YouTube or Discord link opens the external browser, restricted to the ZeroSmith channel and invite by the main-window capability in `src-tauri/capabilities/community.json`.

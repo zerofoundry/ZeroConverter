@@ -9,7 +9,7 @@
     "pdfBody": "PDFs zusammenfügen, Seiten extrahieren oder Bilder als PDF speichern.",
     "clipboard": "Aus der Zwischenablage",
     "clipboardBody": "Kopiere ein Bild und speichere es im Ordner mit Alt + V.",
-    "discord": "ZeroFoundry auf Discord",
+    "discord": "ZeroSmith auf Discord",
     "start": "Loslegen"
   },
   "studio": {
@@ -407,7 +407,7 @@
     "soundPick": "Ton",
     "volume": "Lautstärke",
     "preview": "Anhören",
-    "version": "Version {{version}} · von ZeroFoundry",
+    "version": "Version {{version}} · von ZeroSmith",
     "aboutBody": "Konvertiert Bilder, Texturen, HDR und Audio auf diesem Computer, auf allen CPU-Kernen. Es wird nichts hochgeladen.",
     "aboutLicense": "Open Source unter der MIT-Lizenz. Die MP3-Kodierung nutzt LAME unter der GNU LGPL; die Schriften der Oberfläche Inter, JetBrains Mono und Space Grotesk stehen unter der SIL Open Font License. Ihre Hinweise und Lizenztexte liegen im Ordner licenses neben dem Programm.",
     "updatesTitle": "Updates",

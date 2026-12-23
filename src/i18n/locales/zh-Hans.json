@@ -9,7 +9,7 @@
     "pdfBody": "合并 PDF、提取页面或将多张图片转为一个 PDF。",
     "clipboard": "从剪贴板转换",
     "clipboardBody": "复制图片后，在目标文件夹中按 Alt + V 即可保存。",
-    "discord": "加入 ZeroFoundry 的 Discord",
+    "discord": "加入 ZeroSmith 的 Discord",
     "start": "开始使用"
   },
   "studio": {
@@ -402,7 +402,7 @@
     "soundPick": "声音",
     "volume": "音量",
     "preview": "试听",
-    "version": "版本 {{version}} · 由 ZeroFoundry 开发",
+    "version": "版本 {{version}} · 由 ZeroSmith 开发",
     "aboutBody": "在这台电脑上用全部 CPU 核心转换图片、纹理、HDR 和音频。不会上传任何内容。",
     "aboutLicense": "以 MIT 许可证开源。MP3 编码使用 LAME，遵循 GNU LGPL；界面字体 Inter、JetBrains Mono 和 Space Grotesk 遵循 SIL Open Font License。它们的声明和许可证文本位于程序旁的 licenses 文件夹中。",
     "updatesTitle": "更新",

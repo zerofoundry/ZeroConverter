@@ -9,7 +9,7 @@
     "pdfBody": "PDF जोड़ें, पेज निकालें या तस्वीरों से PDF बनाएँ।",
     "clipboard": "क्लिपबोर्ड से बदलें",
     "clipboardBody": "तस्वीर कॉपी करें और जिस फ़ोल्डर में सहेजना है उसमें Alt + V दबाएँ।",
-    "discord": "Discord पर ZeroFoundry से जुड़ें",
+    "discord": "Discord पर ZeroSmith से जुड़ें",
     "start": "शुरू करें"
   },
   "studio": {
@@ -407,7 +407,7 @@
     "soundPick": "ध्वनि",
     "volume": "आवाज़",
     "preview": "सुनें",
-    "version": "संस्करण {{version}} · ZeroFoundry की ओर से",
+    "version": "संस्करण {{version}} · ZeroSmith की ओर से",
     "aboutBody": "इमेज, टेक्सचर, HDR और ऑडियो को इसी कंप्यूटर पर, CPU के सभी कोर से बदलता है। कुछ भी अपलोड नहीं होता।",
     "aboutLicense": "MIT लाइसेंस के तहत ओपन सोर्स। MP3 एन्कोडिंग GNU LGPL वाले LAME से होती है; इंटरफ़ेस के फ़ॉन्ट Inter, JetBrains Mono और Space Grotesk SIL Open Font License के तहत हैं। इनकी सूचनाएँ और लाइसेंस के पूरे पाठ प्रोग्राम के बगल वाले licenses फ़ोल्डर में हैं।",
     "updatesTitle": "अपडेट",

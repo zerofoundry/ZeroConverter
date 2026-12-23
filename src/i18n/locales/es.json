@@ -9,7 +9,7 @@
     "pdfBody": "Combina PDF, extrae páginas o convierte imágenes en un PDF.",
     "clipboard": "Convertir desde el portapapeles",
     "clipboardBody": "Copia una imagen y pulsa Alt + V en una carpeta para guardarla allí.",
-    "discord": "Únete a ZeroFoundry en Discord",
+    "discord": "Únete a ZeroSmith en Discord",
     "start": "Empezar"
   },
   "studio": {
@@ -412,7 +412,7 @@
     "soundPick": "Sonido",
     "volume": "Volumen",
     "preview": "Probar",
-    "version": "Versión {{version}} · de ZeroFoundry",
+    "version": "Versión {{version}} · de ZeroSmith",
     "aboutBody": "Convierte imágenes, texturas, HDR y audio en este equipo, con todos los núcleos de la CPU. No se sube nada.",
     "aboutLicense": "Código abierto con licencia MIT. La codificación MP3 usa LAME, con licencia GNU LGPL; las fuentes de la interfaz Inter, JetBrains Mono y Space Grotesk tienen licencia SIL Open Font License. Sus avisos y textos de licencia están en la carpeta licenses junto al programa.",
     "updatesTitle": "Actualizaciones",

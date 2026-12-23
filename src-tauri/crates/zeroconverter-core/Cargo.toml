@@ -2,7 +2,7 @@
 name = "zeroconverter-core"
 version = "0.3.0"
 description = "ZeroConverter's conversion engine: formats, validation, jobs. No UI, no Tauri."
-authors = ["ZeroFoundry"]
+authors = ["ZeroSmith"]
 license = "MIT"
 publish = false
 edition = "2021"

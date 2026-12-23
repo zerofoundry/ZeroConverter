@@ -9,7 +9,7 @@
     "pdfBody": "PDF를 병합하거나 페이지를 추출하고 이미지를 PDF로 만드세요.",
     "clipboard": "클립보드에서 변환",
     "clipboardBody": "이미지를 복사하고 저장할 폴더에서 Alt + V를 누르세요.",
-    "discord": "ZeroFoundry Discord 참여",
+    "discord": "ZeroSmith Discord 참여",
     "start": "시작하기"
   },
   "studio": {
@@ -402,7 +402,7 @@
     "soundPick": "소리",
     "volume": "소리 크기",
     "preview": "미리 듣기",
-    "version": "버전 {{version}} · ZeroFoundry 제작",
+    "version": "버전 {{version}} · ZeroSmith 제작",
     "aboutBody": "이미지, 텍스처, HDR, 오디오를 이 컴퓨터에서 모든 CPU 코어로 변환합니다. 아무것도 업로드하지 않습니다.",
     "aboutLicense": "MIT 라이선스의 오픈 소스입니다. MP3 인코딩에는 GNU LGPL의 LAME을 사용하며, 인터페이스 글꼴 Inter, JetBrains Mono, Space Grotesk는 SIL Open Font License를 따릅니다. 관련 고지와 라이선스 전문은 프로그램 옆 licenses 폴더에 있습니다.",
     "updatesTitle": "업데이트",

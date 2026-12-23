@@ -9,7 +9,7 @@
     "pdfBody": "PDF の結合、ページの抽出、画像からの PDF 作成ができます。",
     "clipboard": "クリップボードから変換",
     "clipboardBody": "画像をコピーし、保存先フォルダーで Alt + V を押します。",
-    "discord": "ZeroFoundry の Discord に参加",
+    "discord": "ZeroSmith の Discord に参加",
     "start": "始める"
   },
   "studio": {
@@ -402,7 +402,7 @@
     "soundPick": "サウンド",
     "volume": "音量",
     "preview": "試聴",
-    "version": "バージョン {{version}} · ZeroFoundry 制作",
+    "version": "バージョン {{version}} · ZeroSmith 制作",
     "aboutBody": "画像、テクスチャ、HDR、音声をこのコンピューター上で、すべての CPU コアを使って変換します。何もアップロードされません。",
     "aboutLicense": "MIT ライセンスのオープンソースです。MP3 のエンコードには GNU LGPL の LAME を使用しています。画面のフォント Inter、JetBrains Mono、Space Grotesk は SIL Open Font License です。それらの表示とライセンス全文は、プログラムの隣の licenses フォルダーにあります。",
     "updatesTitle": "アップデート",

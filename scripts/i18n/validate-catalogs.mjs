@@ -15,7 +15,7 @@ const PLURAL = /_(zero|one|two|few|many|other)$/;
 const WORD = /[A-Za-z0-9_]/;
 /** Product and technical names that stay as written in every language. */
 const PROTECTED = [
-  "ICO", "HDR", "FFmpeg", "ZeroConverter", "ZeroFoundry", "MP3", "LAME", "LGPL", "MIT", "PATH", "GitHub",
+  "ICO", "HDR", "FFmpeg", "ZeroConverter", "ZeroSmith", "MP3", "LAME", "LGPL", "MIT", "PATH", "GitHub",
   "Windows", "Inter", "JetBrains Mono", "Space Grotesk", "node_modules", "Intermediate", "Library", "px", "MB",
 ];
 

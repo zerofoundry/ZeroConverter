@@ -86,4 +86,4 @@ For Explorer issues, enable `ZC_DEBUG_RENAME=1` in a test session. Record the ac
 
 ## What's New in 0.3.0
 
-On a fresh test profile, start in the tray. Open a wheel and convert a file without bringing up the main window. Open the idle main window. Check the single welcome dialog, play the local preview offline, and dismiss with Escape. Restart and check it stays closed. Open Settings → About, reopen What's New, and close it with Get started. Settings should stay open. The YouTube link should open only the ZeroFoundry channel, and the Discord button only the ZeroFoundry invite, in the default browser. Do not join as part of testing.
+On a fresh test profile, start in the tray. Open a wheel and convert a file without bringing up the main window. Open the idle main window. Check the single welcome dialog, play the local preview offline, and dismiss with Escape. Restart and check it stays closed. Open Settings → About, reopen What's New, and close it with Get started. Settings should stay open. The YouTube link should open only the ZeroSmith channel, and the Discord button only the ZeroSmith invite, in the default browser. Do not join as part of testing.

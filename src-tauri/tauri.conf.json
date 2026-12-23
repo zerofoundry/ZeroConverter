@@ -38,8 +38,8 @@
     "targets": [
       "nsis"
     ],
-    "publisher": "ZeroFoundry",
-    "copyright": "Copyright (c) 2026 ZeroFoundry. MIT License.",
+    "publisher": "ZeroSmith",
+    "copyright": "Copyright (c) 2026 ZeroSmith. MIT License.",
     "category": "Utility",
     "homepage": "https://github.com/ZeroFoundry/ZeroConverter",
     "shortDescription": "Offline file converter for images, audio and video",

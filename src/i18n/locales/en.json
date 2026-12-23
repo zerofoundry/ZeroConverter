@@ -9,7 +9,7 @@
     "pdfBody": "Merge PDFs, extract pages or turn images into a PDF.",
     "clipboard": "Convert from the clipboard",
     "clipboardBody": "Copy an image, then press Alt + V in a folder to save it there.",
-    "discord": "Join ZeroFoundry on Discord",
+    "discord": "Join ZeroSmith on Discord",
     "start": "Get started"
   },
   "studio": {
@@ -407,7 +407,7 @@
     "soundPick": "Sound",
     "volume": "Sound volume",
     "preview": "Preview",
-    "version": "Version {{version}} · by ZeroFoundry",
+    "version": "Version {{version}} · by ZeroSmith",
     "aboutBody": "Converts images, textures, HDR and audio on this computer, on every CPU core. Nothing is uploaded.",
     "aboutLicense": "Open source under the MIT license. MP3 encoding uses LAME, under the GNU LGPL; the interface fonts Inter, JetBrains Mono and Space Grotesk are under the SIL Open Font License. Their notices and license texts are in the licenses folder next to the program.",
     "updatesTitle": "Updates",

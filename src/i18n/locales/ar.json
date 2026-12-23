@@ -9,7 +9,7 @@
     "pdfBody": "ادمج ملفات PDF أو استخرج صفحات أو حوّل الصور إلى ملف PDF.",
     "clipboard": "التحويل من الحافظة",
     "clipboardBody": "انسخ صورة ثم اضغط Alt + V في المجلد المطلوب لحفظها فيه.",
-    "discord": "انضم إلى ZeroFoundry على Discord",
+    "discord": "انضم إلى ZeroSmith على Discord",
     "start": "ابدأ"
   },
   "studio": {
@@ -427,7 +427,7 @@
     "soundPick": "الصوت",
     "volume": "مستوى الصوت",
     "preview": "استماع",
-    "version": "الإصدار {{version}} · من ZeroFoundry",
+    "version": "الإصدار {{version}} · من ZeroSmith",
     "aboutBody": "يحوّل الصور والخامات وHDR والصوت على هذا الحاسوب مستخدمًا كل أنوية المعالج. لا يُرفع أي شيء.",
     "aboutLicense": "مفتوح المصدر بموجب رخصة MIT. يستخدم ترميز MP3 مكتبة LAME بموجب GNU LGPL، وخطوط الواجهة Inter وJetBrains Mono وSpace Grotesk بموجب SIL Open Font License. إشعاراتها ونصوص تراخيصها في المجلد licenses بجوار البرنامج.",
     "updatesTitle": "التحديثات",

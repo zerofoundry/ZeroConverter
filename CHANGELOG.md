@@ -14,6 +14,10 @@
 - Closing ZeroConverter or installing an update while files are converting now asks first, then stops the work cleanly.
 - ICO output has size, fit and crop choices. Pictures larger than 256 px are fitted instead of refused, and the icon size no longer affects other pictures in the same batch.
 
+### Changed
+
+- The maker of ZeroConverter is now called **ZeroSmith** (it was ZeroFoundry). It is the same person and the same app: your settings stay, and it updates in the folder where it is installed.
+
 ### Fixed
 
 - Transparent PNG, WebP, AVIF and PSD pictures get a white background in JPG instead of a black one.

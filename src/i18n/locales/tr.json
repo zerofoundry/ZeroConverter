@@ -9,7 +9,7 @@
     "pdfBody": "PDF’leri birleştir, sayfaları ayır veya görsellerden PDF oluştur.",
     "clipboard": "Panodan dönüştür",
     "clipboardBody": "Bir görsel kopyala, kaydetmek istediğin klasörde Alt + V tuşlarına bas.",
-    "discord": "ZeroFoundry Discord’una katıl",
+    "discord": "ZeroSmith Discord’una katıl",
     "start": "Başla"
   },
   "studio": {
@@ -407,7 +407,7 @@
     "soundPick": "Ses",
     "volume": "Ses düzeyi",
     "preview": "Dinle",
-    "version": "Sürüm {{version}} · ZeroFoundry'den",
+    "version": "Sürüm {{version}} · ZeroSmith'ten",
     "aboutBody": "Görselleri, dokuları, HDR'yi ve sesi bu bilgisayarda, tüm işlemci çekirdekleriyle dönüştürür. Hiçbir şey yüklenmez.",
     "aboutLicense": "MIT lisansıyla açık kaynaklıdır. MP3 kodlaması GNU LGPL kapsamındaki LAME'i kullanır; arayüz yazı tipleri Inter, JetBrains Mono ve Space Grotesk SIL Açık Yazı Tipi Lisansı kapsamındadır. Bildirimleri ve lisans metinleri programın yanındaki licenses klasöründedir.",
     "updatesTitle": "Güncellemeler",

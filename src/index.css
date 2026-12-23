@@ -2,7 +2,7 @@
 
 /* Fonts are bundled locally (the app is offline). Inter and JetBrains Mono come
    from @fontsource-variable (imported in main.tsx); Space Grotesk is the
-   ZeroFoundry brand face (SIL OFL, see assets/fonts/SpaceGrotesk-OFL.txt). */
+   ZeroSmith brand face (SIL OFL, see assets/fonts/SpaceGrotesk-OFL.txt). */
 @font-face {
   font-family: "Space Grotesk";
   src: url("./assets/fonts/SpaceGrotesk-Variable.ttf") format("truetype");
@@ -10,7 +10,7 @@
   font-display: swap;
 }
 
-/* ═══ Graphite Steel — the ZeroFoundry design language ═══
+/* ═══ Graphite Steel — the ZeroSmith design language ═══
    Values are HSL triplets so components can add alpha: hsl(var(--x) / 0.5). */
 
 :root,
@@ -178,7 +178,7 @@
   --text-section: 214 8% 54%;
 }
 
-/* ═══ ZeroFoundry studio palettes. Anything not set here comes
+/* ═══ ZeroSmith studio palettes. Anything not set here comes
    from Graphite Steel above. ═══ */
 
 :root[data-theme="twilight"] {
