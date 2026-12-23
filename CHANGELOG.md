@@ -25,6 +25,7 @@
 - Images to PDF: rotated JPG photos keep their original quality, and HEIC and AVIF pages take far less space, so many more phone photos fit in one PDF.
 - Settings that another program holds for a moment at start are read again, and folders that could not be read are never replaced by an empty list.
 - A damaged file that crashes a format check now fails on its own instead of leaving the queue running for ever.
+- A file or PDF that converts in an instant no longer shows as waiting for up to 15 seconds, with Convert blocked.
 - Very large MP4 and MOV files (over 8 GB) can no longer be stopped as "stuck" while they are being finished.
 - The FFmpeg download points to a build that is still available.
 

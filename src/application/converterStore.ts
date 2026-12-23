@@ -23,7 +23,7 @@ import { useAppCapabilities } from "./capabilitiesStore";
 import { SettingsManager } from "./settingsStore";
 import { availableOutputFormats, findFormatByExtension, pickSupportedFormat } from "./formatCatalog.mjs";
 import { applyMetadata, markProbeFailed } from "./intake.mjs";
-import { createLatestOnly } from "./latestOnly.mjs";
+import { createLatestOnly, createSnapshotReplay } from "./latestOnly.mjs";
 import { forgetThumbnails } from "./thumbnailService";
 import { createSubmitGuard, ffmpegNeed, submittedIds, submittedRemainder } from "./submission.mjs";
 
@@ -135,8 +135,46 @@ export function useBatchConverter() {
   // Several syncs can overlap (submit, cancel, the 15 s poll); only the newest
   // snapshot is applied, so an older one cannot put finished jobs back to Running.
   const syncLatestRef = useRef(createLatestOnly());
+  // A quick job can finish while the snapshot that lists it is on its way.
+  // Its events find no row yet, so they are applied again after the snapshot.
+  const replayRef = useRef(createSnapshotReplay<JobEventDto>());
+  const applyJobEvent = useCallback((event: JobEventDto) => {
+    switch (event.type) {
+      case "JobStatusChanged":
+        setJobs(prev => prev.map(j =>
+          j.id === event.payload.id ? { ...j, status: event.payload.status } : j
+        ));
+        break;
+      case "JobProgressUpdated":
+        setJobs(prev => prev.map(j =>
+          j.id === event.payload.id ? { ...j, progress: event.payload.progress } : j
+        ));
+        break;
+      case "JobCompleted":
+        setJobs(prev => prev.map(j =>
+          j.id === event.payload.id ? { ...j, status: "Completed", result: event.payload.result } : j
+        ));
+        break;
+      case "JobFailed":
+        setJobs(prev => prev.map(j =>
+          j.id === event.payload.id ? { ...j, status: "Failed", failure: event.payload.failure, result: { success: false, output_path: null, message: event.payload.failure.message } } : j
+        ));
+        break;
+      case "QueueSummaryChanged":
+        setQueueSummary(event.payload.summary);
+        break;
+      default:
+        break;
+    }
+  }, []);
+  const handleJobEvent = useCallback((event: JobEventDto) => {
+    replayRef.current.note(event);
+    applyJobEvent(event);
+  }, [applyJobEvent]);
+
   const syncQueue = useCallback(async () => {
     const token = syncLatestRef.current.begin();
+    replayRef.current.begin();
     try {
       const [jobsList, summary] = await Promise.all([
         converterClient.listJobs(),
@@ -145,11 +183,13 @@ export function useBatchConverter() {
       if (!syncLatestRef.current.isCurrent(token)) return;
       setJobs(jobsList);
       setQueueSummary(summary);
+      replayRef.current.end().forEach(applyJobEvent);
     } catch (e: any) {
       if (!syncLatestRef.current.isCurrent(token)) return;
+      replayRef.current.end();
       setError(i18n.t("error.sync", { detail: String(e) }));
     }
-  }, []);
+  }, [applyJobEvent]);
 
   // 🔴 Settings Lifecycle: Load on Mount
   useEffect(() => {
@@ -251,36 +291,6 @@ export function useBatchConverter() {
       latest.cancel();
     };
   }, [pendingFiles, selectedPendingId, targets, iconSize, overwrite, outputDirectory, optionValues, optionDrafts, capabilities]);
-
-  const handleJobEvent = useCallback((event: JobEventDto) => {
-    switch (event.type) {
-      case "JobStatusChanged":
-        setJobs(prev => prev.map(j =>
-          j.id === event.payload.id ? { ...j, status: event.payload.status } : j
-        ));
-        break;
-      case "JobProgressUpdated":
-        setJobs(prev => prev.map(j =>
-          j.id === event.payload.id ? { ...j, progress: event.payload.progress } : j
-        ));
-        break;
-      case "JobCompleted":
-        setJobs(prev => prev.map(j =>
-          j.id === event.payload.id ? { ...j, status: "Completed", result: event.payload.result } : j
-        ));
-        break;
-      case "JobFailed":
-        setJobs(prev => prev.map(j =>
-          j.id === event.payload.id ? { ...j, status: "Failed", failure: event.payload.failure, result: { success: false, output_path: null, message: event.payload.failure.message } } : j
-        ));
-        break;
-      case "QueueSummaryChanged":
-        setQueueSummary(event.payload.summary);
-        break;
-      default:
-        break;
-    }
-  }, []);
 
   // Sync Logic
   useEffect(() => {
