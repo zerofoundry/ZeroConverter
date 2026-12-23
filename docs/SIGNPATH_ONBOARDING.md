@@ -13,6 +13,7 @@ This integration is for **test-certificate onboarding**. The existing production
 - The **`test-signing`** policy has purpose **Test signing** and uses the valid self-signed **Test certificate 2026**.
 - Test signing now **requires a trusted build system and origin verification**. Allowed branch: `main`. Allowed build definition: `.github/workflows/signpath-test.yml`.
 - Artifact configuration **`zeroconverter-installer-v1`** has been saved in SignPath and is **VALID**. It matches the checked-in XML at `.signpath/artifact-configurations/zeroconverter-installer-v1.xml`.
+- **To do in SignPath:** add `zeroconverter-installer-v2` from the XML of that name. It also makes SignPath check the product name and version, which the [Foundation conditions](https://signpath.org/terms.html) ask for. Both workflows use v2, so add it before they reach `main`.
 - The release certificate is **CSR PENDING** and `release-signing` is **INVALID**. Its existing policy requires trusted origin and one approval by the project maintainer. Allowed branches/build definitions are still broad defaults; restrict them to the actual production release pipeline before activation. Production signing must wait for Foundation review and certificate issuance.
 
 The test certificate was downloaded through the authenticated SignPath UI. Its public DER certificate has SHA-256:
@@ -49,7 +50,7 @@ Repository: `zerofoundry/ZeroConverter` → Settings → Secrets and variables �
 
 The token belongs in the repository's **Actions secret**, not a variable, source file, PR comment, or chat. It must have the existing CI user's permission to submit to `test-signing`. If its one-time value is unavailable, the maintainer must regenerate it in the SignPath CI user page and save the new value in GitHub. Do not change the Tauri updater key.
 
-The artifact configuration slug is explicitly fixed to `zeroconverter-installer-v1`. The workflow validates required settings before building.
+The artifact configuration slug is explicitly fixed to `zeroconverter-installer-v2`. The workflow validates required settings before building.
 
 ## Run the hosted test
 
@@ -114,7 +115,7 @@ Archive evidence (these hashes are for ZIP wrappers, not the EXE):
 
 The final GitHub upload repackages the signed EXE, so its ZIP digest differs from the SignPath output ZIP. The signed EXE digest is the shared file-identity evidence. This is a test-certificate artifact for Foundation review; only its outer installer is signed. The current stable v0.2.5 release was rechecked afterward and retains the previously verified production-package digest below.
 
-**Next step:** send the successful run, signing-request and workflow links to SignPath Foundation in the existing application email thread and request its integration review and production certificate. Production signing and an installed old-to-new upgrade test remain pending.
+**Next step:** send the successful run, signing-request and workflow links to SignPath Foundation in the existing application email thread and request its integration review and production certificate. Production signing and an installed old-to-new upgrade test remain pending. The Foundation wrote on 2026-12-23 that it is now reviewing the setup, and that every production request needs manual approval in SignPath.
 
 ### Nonblocking organization-ruleset warning
 
@@ -135,16 +136,23 @@ and app identifier `com.zerofoundry.zeroconverter`. Do not rotate the updater ke
 
 The first production-signed release must have a **new, higher version**. Do not replace an already-published version's installer with different bytes.
 
-The production pipeline is a separate implementation, still pending:
+## Signed release
 
-1. Build and finalize the project's own GUI and CLI binaries, sign their intended payloads, and package the installer. Do not sign third-party code under the project's identity.
-2. Account for Tauri's bundle-type binary patching if signing the main executable before a later bundling step. The locked CLI supports `--no-binary-patching`; any packaging step after signing must preserve those binary bytes. Verify the resulting installed executables and uninstaller as part of the chosen production scope.
-3. Authenticode-sign the final NSIS installer through the production SignPath policy and verify its publisher, trusted chain, timestamp, and integrity.
-4. Generate the Tauri updater signature for **that final Authenticode-signed installer**, using the existing updater key and `tauri signer sign --app-version <version>`. Preserve the version-bound trusted comment.
-5. Generate `latest.json`, the detached `.sig`, and `SHA256SUMS.txt` from the final artifacts. Package the standalone CLI ZIP from its final intended content.
-6. Upload the complete asset set to a draft release. Validate manifest/version/signature/checksum agreement and exercise an old-to-new installation/update before publishing the new stable version.
+Needs the production certificate in SignPath. Until then a release is built with `node scripts/release.mjs` and has no Windows signature.
 
-The current `scripts/release.mjs` obtains the updater signature during its unsigned-installer build. **Do not append SignPath signing to it and reuse the earlier `.sig` or checksums.** Signing changes the bytes, so those values would no longer match.
+Once, in SignPath: limit the `release-signing` policy to branch `main` and `.github/workflows/signed-release.yml`, and let the CI user submit to it.
+
+1. Actions → **Signed release** → Run workflow on `main`. It builds the installer and the command line zip, then asks SignPath for the signature.
+2. Approve the request in SignPath. The job waits five and a half hours. After that, **Re-run failed jobs** asks again without building again.
+3. The run checks that Windows trusts the file, that SignPath Foundation is the publisher, and that the timestamp, product name and version are right.
+4. On the maintainer's PC, which holds the updater key, download `signed-installer` and `command-line` into one folder and run `node scripts/release.mjs --signed <folder>`. It checks the signature again, then writes the updater signature, `latest.json` and `SHA256SUMS.txt` for the signed file.
+5. Upload the files in `release/` to a draft release, install over the previous version once, then publish.
+
+Signing changes the installer, so an updater signature or checksum made before it never matches. The updater key stays off GitHub.
+
+**Only the installer is signed.** The app, the command line and the uninstaller inside it are not. Signing those needs a second request before the installer is packed, and Tauri must then be told not to change the app while packing (`--no-binary-patching`).
+
+A version that was already published is never replaced by a signed file with the same number.
 
 ### Current update-channel evidence
 
