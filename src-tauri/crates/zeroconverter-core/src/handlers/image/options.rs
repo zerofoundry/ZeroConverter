@@ -44,6 +44,10 @@ pub struct ImageOptions {
     /// for encoders that can carry it. Set by `execute`, never by a request.
     #[serde(skip)]
     pub exif: Option<Vec<u8>>,
+    /// The source's RGB colour profile, for encoders that can carry it. Set
+    /// by `execute`, never by a request.
+    #[serde(skip)]
+    pub icc: Option<Vec<u8>>,
 }
 
 impl ImageOptions {
@@ -67,6 +71,7 @@ impl Default for ImageOptions {
             webp_mode: None,
             ico_crop: false,
             exif: None,
+            icc: None,
         }
     }
 }

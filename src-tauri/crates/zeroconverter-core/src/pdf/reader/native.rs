@@ -68,6 +68,11 @@ fn verified(path: &Path) -> Result<Library, AppError> {
         .map_err(|_| unavailable())
 }
 
+/// Another job is using the engine right now.
+pub(super) fn busy() -> bool {
+    matches!(ENGINE.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+}
+
 pub(super) fn available() -> bool {
     runtime_path().and_then(|path| verified(&path)).is_ok()
 }

@@ -90,6 +90,9 @@ pub fn execute_image_conversion_with(
             if keep_exif {
                 options.exif = super::exif::source_exif(input_path);
             }
+            // The pixels keep their values, so they need the profile that
+            // says what the values mean (Display P3, Adobe RGB).
+            options.icc = super::formats::raster::rgb_profile(input_path, &input_format, &image);
             image
         }
     };
@@ -112,8 +115,17 @@ pub fn execute_image_conversion_with(
         }
     }
 
-    // Transparent SVG areas would turn black in formats without alpha.
-    if is_svg && matches!(target.as_str(), "jpg" | "jpeg" | "bmp") {
+    if input_format == "ktx2" && target == "hdr" {
+        img = image::DynamicImage::ImageRgb32F(img.to_rgb32f());
+    }
+    if input_format == "hdr" && !matches!(target.as_str(), "exr" | "hdr" | "ktx2") {
+        super::formats::hdr::to_display(&mut img)?;
+    }
+
+    // JPG has no alpha: transparent areas would turn black. BMP keeps the
+    // alpha of a raster source.
+    let jpg = matches!(target.as_str(), "jpg" | "jpeg");
+    if (jpg && img.color().has_alpha()) || (is_svg && target == "bmp") {
         let rgba = img.to_rgba8();
         let (w, h) = (rgba.width(), rgba.height());
         let mut white_bg = image::RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
@@ -162,6 +174,91 @@ mod tests {
             dir,
             debris.iter().map(|e| e.file_name()).collect::<Vec<_>>()
         );
+    }
+
+    /// Converts `input` to `target` with these options and returns the file.
+    fn converted(
+        dir: &std::path::Path,
+        input: &std::path::Path,
+        target: &str,
+        options: serde_json::Value,
+    ) -> std::path::PathBuf {
+        let output = dir.join(format!("out.{target}"));
+        execute_image_conversion(&ConversionRequest {
+            family: AssetFamily::Image,
+            input_path: input.to_string_lossy().into_owned(),
+            output_path: output.to_string_lossy().into_owned(),
+            output_root: dir.to_string_lossy().into_owned(),
+            output_format: OutputFormat(target.into()),
+            options,
+        })
+        .unwrap();
+        output
+    }
+
+    #[test]
+    fn transparent_pixels_become_white_in_jpg_not_black() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("logo.png");
+        image::RgbaImage::from_pixel(16, 16, image::Rgba([0, 0, 0, 0]))
+            .save(&input)
+            .unwrap();
+        let jpg = converted(dir.path(), &input, "jpg", json!({}));
+        let pixel = image::open(jpg).unwrap().to_rgb8().get_pixel(8, 8).0;
+        assert!(pixel.iter().all(|c| *c > 250), "{pixel:?}");
+    }
+
+    #[test]
+    fn hdr_light_gets_the_srgb_curve_both_ways() {
+        let dir = tempfile::tempdir().unwrap();
+        let hdr = dir.path().join("light.hdr");
+        // Mid-gray on the left, brighter than white on the right.
+        image::DynamicImage::ImageRgb32F(image::Rgb32FImage::from_fn(8, 8, |x, _| {
+            image::Rgb([if x < 4 { 0.18 } else { 4.0 }; 3])
+        }))
+        .save(&hdr)
+        .unwrap();
+        let png = converted(dir.path(), &hdr, "png", json!({}));
+        let shown = image::open(&png).unwrap().to_rgb8();
+        let gray = shown.get_pixel(1, 4).0;
+        assert!((116..=120).contains(&gray[0]), "{gray:?}");
+        assert_eq!(shown.get_pixel(6, 4).0, [255; 3], "clamped to white");
+        let back = converted(dir.path(), &png, "hdr", json!({}));
+        let pixel = image::open(back).unwrap().to_rgb32f().get_pixel(1, 4).0;
+        assert!((pixel[0] - 0.18).abs() < 0.01, "{pixel:?}");
+    }
+
+    #[test]
+    fn an_rgb_colour_profile_is_carried_and_a_cmyk_one_is_not() {
+        use image::ImageEncoder;
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("p3.jpg");
+        for (space, kept) in [(b"RGB ", true), (b"CMYK", false)] {
+            let mut icc = vec![7u8; 131];
+            icc[16..20].copy_from_slice(space);
+            let mut file = std::fs::File::create(&input).unwrap();
+            let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut file);
+            encoder.set_icc_profile(icc.clone()).unwrap();
+            // Not tiny: the TIFF reader bounds a tag by the picture's size.
+            RgbImage::from_pixel(200, 100, image::Rgb([200, 30, 30]))
+                .write_with_encoder(encoder)
+                .unwrap();
+            for (target, options) in [
+                ("jpg", json!({})),
+                ("png", json!({})),
+                ("tiff", json!({})),
+                ("webp", json!({})),
+                ("webp", json!({"webp_mode": "lossy", "quality": 80})),
+            ] {
+                let output = converted(dir.path(), &input, target, options);
+                let mut decoder = ImageReader::open(&output).unwrap().into_decoder().unwrap();
+                let found = image::ImageDecoder::icc_profile(&mut decoder).unwrap();
+                assert_eq!(found, kept.then(|| icc.clone()), "{target}");
+                let image = image::open(&output).unwrap();
+                assert_eq!((image.width(), image.height()), (200, 100));
+                std::fs::remove_file(output).unwrap();
+            }
+        }
     }
 
     /// Create a real 4x4 PNG image in a temp file
@@ -1656,7 +1753,7 @@ mod tests {
     }
 
     #[test]
-    fn exif_oriented_jpg_to_pdf_is_decoded_not_embedded_sideways() {
+    fn exif_oriented_jpg_to_pdf_is_embedded_and_turned_by_the_page() {
         let input = create_oriented_jpg(6);
         let output_dir = tempfile::tempdir().unwrap();
         let output = output_dir.path().join("out.pdf");
@@ -1673,10 +1770,8 @@ mod tests {
             text.contains("/MediaBox [0 0 16 32]"),
             "page must be portrait"
         );
-        assert!(
-            text.contains("/FlateDecode"),
-            "oriented JPEG must not be embedded raw"
-        );
+        assert!(text.contains("/DCTDecode"), "the photo keeps its bytes");
+        assert!(text.contains("0 -32 16 0 0 32 cm"), "the page turns it");
     }
 
     // ═══════════════════════════════════════════

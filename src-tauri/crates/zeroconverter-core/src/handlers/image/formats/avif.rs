@@ -17,7 +17,7 @@ use rav1d::include::dav1d::headers::{
     Dav1dSequenceHeader, DAV1D_MC_BT2020_CL, DAV1D_MC_BT2020_NCL, DAV1D_MC_BT470BG, DAV1D_MC_BT601,
     DAV1D_MC_BT709, DAV1D_MC_FCC, DAV1D_MC_IDENTITY, DAV1D_MC_SMPTE240, DAV1D_MC_SMPTE_YCGCO,
     DAV1D_PIXEL_LAYOUT_I400, DAV1D_PIXEL_LAYOUT_I420, DAV1D_PIXEL_LAYOUT_I422,
-    DAV1D_PIXEL_LAYOUT_I444,
+    DAV1D_PIXEL_LAYOUT_I444, DAV1D_TRC_HLG, DAV1D_TRC_SMPTE2084,
 };
 use rav1d::include::dav1d::picture::Dav1dPicture;
 use rav1d::src::lib::{
@@ -148,6 +148,12 @@ fn decode(path: &Path) -> Result<DynamicImage, AppError> {
     let premultiplied = parsed.data.premultiplied_alpha;
 
     let color_pic = decoder.decode_item(&parsed.data.primary_item)?;
+    // As in `heic.rs`: no tone mapping to SDR here.
+    if seq_hdr(&color_pic).is_some_and(|h| is_hdr_transfer(h.trc)) {
+        return Err(AppError::Validate(
+            "Unsupported AVIF: HDR images (PQ or HLG) cannot be converted yet; their colours would come out wrong. Save an SDR copy of the photo and convert that.".to_string(),
+        ));
+    }
     let mut decoded = picture_to_decoded(&color_pic, has_alpha)?;
     drop(color_pic);
 
@@ -358,6 +364,10 @@ fn seq_hdr(pic: &OwnedPicture) -> Option<&Dav1dSequenceHeader> {
     // SAFETY: When `seq_hdr` is `Some(NonNull)`, rav1d keeps it valid for the
     // lifetime of `Dav1dPicture`.
     unsafe { Some(pic.0.seq_hdr?.as_ref()) }
+}
+
+fn is_hdr_transfer(transfer: u32) -> bool {
+    matches!(transfer, DAV1D_TRC_SMPTE2084 | DAV1D_TRC_HLG)
 }
 
 fn picture_range(pic: &OwnedPicture) -> YuvRange {
@@ -998,6 +1008,13 @@ mod tests {
         bytes.len() >= 16
             && &bytes[4..8] == b"ftyp"
             && bytes[8..].chunks(4).any(|chunk| chunk == b"avif")
+    }
+
+    #[test]
+    fn only_pq_and_hlg_count_as_hdr() {
+        assert!(is_hdr_transfer(16) && is_hdr_transfer(18));
+        // BT.709, unspecified, sRGB, BT.2020 (10 bit).
+        assert!([1, 2, 13, 14].into_iter().all(|t| !is_hdr_transfer(t)));
     }
 
     #[test]

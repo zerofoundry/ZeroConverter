@@ -4,6 +4,8 @@ use super::options::{compute_resize_target, ImageOptions};
 use crate::app_error::AppError;
 use crate::conversion::grouped::MAX_INPUTS as MAX_PAGES;
 use crate::conversion::traits::ExecContext;
+use crate::handlers::image::formats::raster::swaps_axes;
+use image::metadata::Orientation;
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref};
 use std::path::{Path, PathBuf};
 
@@ -30,11 +32,7 @@ fn check_input(path: &Path) -> Result<String, AppError> {
         ));
     }
     crate::image_limits::validate_image_dimensions(path)?;
-    match format.as_str() {
-        "gif" => super::validate::validate_static_gif(path)?,
-        "png" => super::validate::validate_static_png(path)?,
-        _ => {}
-    }
+    super::validate::validate_static(path, &format)?;
     Ok(format)
 }
 
@@ -133,11 +131,11 @@ const JPEG_EMBED_EXTRA_BYTES: u64 = 4 * 1024 * 1024;
 
 /// The JPEG's own bytes with its size and whether it is gray, when they can
 /// go into the PDF as they are (`/DCTDecode`): an 8-bit Huffman-coded gray
-/// or RGB frame, upright, not resized, within the pixel budget, and not much
-/// bigger than its pixels. Anything else (CMYK, 12-bit, rotated, or a header
-/// this check does not follow) is `None`, and the caller decodes the file
-/// and writes Flate: an odd header never refuses a file that converts.
-fn jpeg_to_embed(input_path: &Path, options: &ImageOptions) -> Option<(u32, u32, Vec<u8>, bool)> {
+/// or RGB frame, not resized, within the pixel budget, and not much bigger
+/// than its pixels. Anything else (CMYK, 12-bit, or a header this check does
+/// not follow) is `None`, and the caller decodes the file and writes it
+/// anew: an odd header never refuses a file that converts.
+fn jpeg_to_embed(input_path: &Path, options: &ImageOptions) -> Option<PageImage> {
     use super::formats::raster::read_jpeg_header;
     use image::ImageDecoder;
     use std::io::{Cursor, Read};
@@ -166,28 +164,69 @@ fn jpeg_to_embed(input_path: &Path, options: &ImageOptions) -> Option<(u32, u32,
     if bytes.len() as u64 > cap || read_jpeg_header(&mut Cursor::new(&bytes)).ok()? != header {
         return None;
     }
-    // The decoder must agree on size and colour. PDF readers ignore EXIF, so
-    // a rotated or mirrored photo is decoded (which applies the orientation)
-    // instead of embedded sideways.
+    // The decoder must agree on size and colour.
     let mut decoder = image::codecs::jpeg::JpegDecoder::new(Cursor::new(&bytes)).ok()?;
     let color = if grayscale {
         image::ColorType::L8
     } else {
         image::ColorType::Rgb8
     };
-    let agrees = decoder.dimensions() == (w, h)
-        && decoder.color_type() == color
-        && super::formats::raster::orientation(&mut decoder)
-            == image::metadata::Orientation::NoTransforms;
-    if !agrees {
+    if decoder.dimensions() != (w, h) || decoder.color_type() != color {
         return None;
     }
+    let orientation = super::formats::raster::orientation(&mut decoder);
     // A good header is not a good picture: the pixels must decode too (a
     // JPEG without its quantization tables reads fine up to here). One that
     // does not goes the decode path, which reports why.
     let mut pixels = vec![0u8; usize::try_from(decoder.total_bytes()).ok()?];
     decoder.read_image(&mut pixels).ok()?;
-    Some((w, h, bytes, grayscale))
+    Some(PageImage {
+        width: w,
+        height: h,
+        data: bytes,
+        filter: Filter::DctDecode,
+        grayscale,
+        orientation,
+    })
+}
+
+/// One page's picture as it is stored, and how to turn it upright.
+struct PageImage {
+    width: u32,
+    height: u32,
+    data: Vec<u8>,
+    filter: Filter,
+    grayscale: bool,
+    orientation: Orientation,
+}
+
+/// PDF readers ignore EXIF, so the page draws the stored picture turned: the
+/// matrix that puts the unit square, as `orientation` shows it, on a page of
+/// `w` x `h` points.
+fn placement(orientation: Orientation, w: f32, h: f32) -> [f32; 6] {
+    match orientation {
+        Orientation::NoTransforms => [w, 0.0, 0.0, h, 0.0, 0.0],
+        Orientation::Rotate90 => [0.0, -h, w, 0.0, 0.0, h],
+        Orientation::Rotate180 => [-w, 0.0, 0.0, -h, w, h],
+        Orientation::Rotate270 => [0.0, h, -w, 0.0, w, 0.0],
+        Orientation::FlipHorizontal => [-w, 0.0, 0.0, h, w, 0.0],
+        Orientation::FlipVertical => [w, 0.0, 0.0, -h, 0.0, h],
+        Orientation::Rotate90FlipH => [0.0, -h, -w, 0.0, w, h],
+        Orientation::Rotate270FlipH => [0.0, h, w, 0.0, 0.0, 0.0],
+    }
+}
+
+/// A phone photo stored without loss is ten times its file size, and a few
+/// dozen would fill the document. These formats are lossy already, so their
+/// pages are stored as high-quality JPEG.
+const PDF_JPEG_QUALITY: u8 = 92;
+
+fn encode_page_jpeg(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, AppError> {
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, PDF_JPEG_QUALITY)
+        .encode(rgb, w, h, image::ExtendedColorType::Rgb8)
+        .map_err(|e| AppError::Execute(format!("Failed to encode the page: {e}")))?;
+    Ok(out)
 }
 
 // Stop during compression if this page would exhaust the remaining document
@@ -241,14 +280,11 @@ fn append_page(
         None
     };
     ctx.check_cancelled()?;
-    let (width, height, image_data, filter, is_grayscale) =
-        if let Some((w, h, bytes, grayscale)) = direct_jpeg {
-            if bytes.len() > remaining {
-                return Err(too_large());
-            }
-            (w, h, bytes, Filter::DctDecode, grayscale)
-        } else {
+    let picture = match direct_jpeg {
+        Some(picture) => picture,
+        None => {
             let mut image = super::formats::decode_file(input_path)?;
+            super::formats::hdr::to_display_if_hdr(input_path, &mut image)?;
             ctx.check_cancelled()?;
             if let Some((w, h)) = compute_resize_target(image.width(), image.height(), options) {
                 image = image.resize_exact(w, h, image::imageops::FilterType::Lanczos3);
@@ -256,9 +292,32 @@ fn append_page(
             let (w, h) = (image.width(), image.height());
             let rgb = flatten_rgba_to_rgb_over_white(&image.into_rgba8());
             ctx.check_cancelled()?;
-            let compressed = compress_rgb(&rgb, remaining, ctx)?;
-            (w, h, compressed, Filter::FlateDecode, false)
-        };
+            // JPEG holds at most 65,535 pixels a side.
+            let photo = matches!(format.as_str(), "heic" | "avif") && w.max(h) <= 65_535;
+            let (data, filter) = if photo {
+                (encode_page_jpeg(&rgb, w, h)?, Filter::DctDecode)
+            } else {
+                (compress_rgb(&rgb, remaining, ctx)?, Filter::FlateDecode)
+            };
+            PageImage {
+                width: w,
+                height: h,
+                data,
+                filter,
+                grayscale: false,
+                orientation: Orientation::NoTransforms,
+            }
+        }
+    };
+    if picture.data.len() > remaining {
+        return Err(too_large());
+    }
+    let image_data = picture.data;
+    let (width, height) = if swaps_axes(picture.orientation) {
+        (picture.height, picture.width)
+    } else {
+        (picture.width, picture.height)
+    };
 
     let pages_id = Ref::new(2);
     let image_id = Ref::new(page_id.get() + 1);
@@ -272,20 +331,20 @@ fn append_page(
     page.finish();
 
     let mut image_obj = pdf.image_xobject(image_id, &image_data);
-    image_obj.width(width as i32);
-    image_obj.height(height as i32);
-    if is_grayscale {
+    image_obj.width(picture.width as i32);
+    image_obj.height(picture.height as i32);
+    if picture.grayscale {
         image_obj.color_space().device_gray();
     } else {
         image_obj.color_space().device_rgb();
     }
     image_obj.bits_per_component(8);
-    image_obj.filter(filter);
+    image_obj.filter(picture.filter);
     image_obj.finish();
 
     let mut content = Content::new();
     content.save_state();
-    content.transform([page_w, 0.0, 0.0, page_h, 0.0, 0.0]);
+    content.transform(placement(picture.orientation, page_w, page_h));
     content.x_object(Name(b"Im1"));
     content.restore_state();
     pdf.stream(content_id, &content.finish());
@@ -349,18 +408,39 @@ mod tests {
             .filter_map(|l| l.trim().strip_prefix("/MediaBox "))
             .collect::<Vec<_>>();
         assert_eq!(boxes, ["[0 0 32 16]", "[0 0 2 1]", "[0 0 16 32]"]);
-        assert_eq!(text.matches("/DCTDecode").count(), 1);
-        assert_eq!(text.matches("/FlateDecode").count(), 2);
+        assert_eq!(text.matches("/DCTDecode").count(), 2);
+        assert_eq!(text.matches("/FlateDecode").count(), 1);
         assert_eq!(stream(&pdf, 4), std::fs::read(upright.path()).unwrap());
         let rgb = |id| miniz_oxide::inflate::decompress_to_vec_zlib(stream(&pdf, id)).unwrap();
         assert_eq!(rgb(7), [255; 6]);
-        let portrait = rgb(10);
-        assert_eq!(portrait.len(), 16 * 32 * 3);
-        assert!(
-            portrait[2] > 200 && portrait[15 * 3] > 200,
-            "blue left, red right after clockwise rotation"
-        );
+        // The rotated photo keeps its own bytes; the page turns it.
+        assert_eq!(stream(&pdf, 10), std::fs::read(rotated.path()).unwrap());
+        assert!(String::from_utf8_lossy(stream(&pdf, 11)).contains("0 -32 16 0 0 32 cm"));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+    }
+
+    /// The page must show what `apply_orientation` gives, for every EXIF value.
+    #[test]
+    fn placement_turns_the_picture_as_exif_says() {
+        let source = image::RgbImage::from_fn(3, 2, |x, y| image::Rgb([x as u8, y as u8, 9]));
+        for exif in 1..=8 {
+            let orientation = Orientation::from_exif(exif).unwrap();
+            let mut shown = image::DynamicImage::ImageRgb8(source.clone());
+            shown.apply_orientation(orientation);
+            let shown = shown.to_rgb8();
+            let (w, h) = (shown.width() as f32, shown.height() as f32);
+            let [a, b, c, d, e, f] = placement(orientation, w, h);
+            for (x, y, pixel) in source.enumerate_pixels() {
+                // Pixel centre in the unit square; PDF's y grows upwards.
+                let (u, v) = ((x as f32 + 0.5) / 3.0, 1.0 - (y as f32 + 0.5) / 2.0);
+                let (px, py) = (a * u + c * v + e, h - (b * u + d * v + f));
+                assert_eq!(
+                    shown.get_pixel(px as u32, py as u32),
+                    pixel,
+                    "EXIF {exif}, pixel {x},{y}"
+                );
+            }
+        }
     }
 
     #[test]

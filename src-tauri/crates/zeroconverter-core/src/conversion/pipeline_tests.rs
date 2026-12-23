@@ -1290,3 +1290,53 @@ async fn recycle_original_waits_for_other_active_jobs_sharing_the_same_source() 
         "source is recycled after the last job finishes"
     );
 }
+
+/// Stands for a parser that panics on a damaged file while it is checked.
+struct PanicsInValidate;
+impl ConverterHandler for PanicsInValidate {
+    fn format_descriptors(&self) -> &'static [FormatDescriptor] {
+        MOCK_PIPELINE_DESCRIPTORS
+    }
+    fn probe(&self, _path: &Path) -> Result<InputFormat, AppError> {
+        Ok(InputFormat("wav".to_string()))
+    }
+    fn capabilities(&self) -> Vec<ConversionCapability> {
+        vec![]
+    }
+    fn validate(&self, _request: &ConversionRequest) -> Result<(), AppError> {
+        panic!("damaged header")
+    }
+    fn execute(&self, _request: &ConversionRequest) -> Result<ConversionResult, AppError> {
+        unreachable!("validation failed")
+    }
+}
+
+#[tokio::test]
+async fn a_panic_while_checking_fails_the_job_instead_of_leaving_it_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("a.wav");
+    std::fs::write(&input, b"x").unwrap();
+    let mut registry = ConverterRegistry::new();
+    registry.register(AssetFamily::Audio, Arc::new(PanicsInValidate));
+    let manager = Arc::new(JobManager::new(Arc::new(JobBroadcaster::new(Box::new(
+        |_| serde_json::Value::Null,
+    )))));
+    let ids = manager.submit_batch(
+        vec![ConversionRequest {
+            family: AssetFamily::Audio,
+            input_path: input.to_string_lossy().into_owned(),
+            output_path: String::new(),
+            output_root: dir.path().to_string_lossy().into_owned(),
+            output_format: OutputFormat("mp3".into()),
+            options: serde_json::json!({}),
+        }],
+        Arc::new(ConversionPipeline::new(Arc::new(registry))),
+    );
+    // Generous: unwinding a debug build on a busy PC can take seconds.
+    let started = std::time::Instant::now();
+    while manager.unfinished() > 0 && started.elapsed().as_secs() < 60 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let job = manager.get_job(&ids[0]).unwrap();
+    assert_eq!(job.status, crate::jobs::JobStatus::Failed);
+}

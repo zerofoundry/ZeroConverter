@@ -126,6 +126,11 @@ pub fn execute_video(
 
 // ── container change ────────────────────────────────────────────────────────
 
+/// `+faststart` writes the finished file a second time, in silence. On a slow
+/// disk that takes a huge file past `run`'s stall limit, and all the work
+/// would be lost at the very end. It only helps playing from the web.
+const FASTSTART_MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+
 fn to_container(
     input: &Path,
     output: &Path,
@@ -158,6 +163,9 @@ fn to_container(
     for encoder in candidates {
         let plan = plan::plan_container(target, &info, encoder, quality, max_height);
         let mut args = plan.args.clone();
+        if std::fs::metadata(input).is_ok_and(|m| m.len() > FASTSTART_MAX_BYTES) {
+            args.retain(|a| a != "-movflags" && a != "+faststart");
+        }
         args.extend(["-f".into(), target.muxer().into()]);
         let label = if plan.copies_picture_and_sound() {
             "Copying streams..."

@@ -53,6 +53,18 @@ async fn book(dir: &Path, m: &Arc<JobManager>) -> PathBuf {
     path
 }
 
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[test]
+fn a_pdf_over_the_reader_limit_is_refused_before_any_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("scan.pdf");
+    let file = fs::File::create(&path).unwrap();
+    file.set_len(crate::pdf::reader::MAX_INPUT_BYTES + 1)
+        .unwrap();
+    let error = inspect(&[path], true).err().unwrap().to_string();
+    assert!(error.contains("256 MiB"), "{error}");
+}
+
 #[tokio::test]
 async fn images_do_not_require_reader_or_overwrite() {
     let dir = tempfile::tempdir().unwrap();

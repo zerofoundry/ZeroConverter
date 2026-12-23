@@ -184,7 +184,16 @@ impl ConversionPipeline {
                 return Err(AppError::Cancelled);
             }
 
-            self.registry.validate(family.clone(), &request)?;
+            // Off the async runtime: big photos take a while to check, and a
+            // parser that panics on a damaged file must fail this job, not
+            // leave it running for ever.
+            let registry = Arc::clone(&self.registry);
+            let checked = family.clone();
+            let request = run_blocking(move || {
+                registry.validate(checked, &request)?;
+                Ok(request)
+            })
+            .await?;
 
             // 3. Phase: Planning
             current_stage = JobStage::Plan;

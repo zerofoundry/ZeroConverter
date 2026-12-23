@@ -4,8 +4,9 @@
 //! The builds come from <https://github.com/FFmpeg-Builds/FFmpeg-Builds> (the
 //! project formerly at BtbN/FFmpeg-Builds). Refreshing the pin: pick an
 //! `autobuild-*` release, take the `win64-lgpl` zip (NOT `-gpl` or `-shared`),
-//! `sha256sum` it and update the constants below. Old autobuilds are pruned
-//! upstream, so the pin is refreshed for every ZeroConverter release; an
+//! `sha256sum` it and update the constants below. Daily autobuilds are pruned
+//! after about two weeks, the last one of each month is kept: pin a month-end
+//! build, and refresh the pin for every ZeroConverter release. An
 //! install whose pin has gone away falls back to the rolling `latest` build
 //! (see `install.rs`).
 
@@ -20,10 +21,10 @@ pub struct Pin {
 }
 
 pub const PIN: Pin = Pin {
-    id: "n8.1.3-35-gf1acb0a266-lgpl",
-    url: "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-12-15-40/ffmpeg-n8.1.3-35-gf1acb0a266-win64-lgpl-8.1.zip",
-    sha256: "f8cd2e3a9570cc0101876569f21f130f7741cc86a97476f98132cba9f610d906",
-    size_bytes: 167_647_897,
+    id: "n8.1.3-1018-g945159fc5b-lgpl",
+    url: "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-8.1.zip",
+    sha256: "a38f0e8a61686838186ac51e7b81afe3e23a5950b5e9346b38114689da8e02bc",
+    size_bytes: 171_076_505,
     label: "FFmpeg 8.1.3 (FFmpeg-Builds LGPL build, Windows x64)",
     license: "LGPL-2.1-or-later",
 };

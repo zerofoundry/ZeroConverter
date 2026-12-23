@@ -9,7 +9,8 @@ pub(super) fn process_image(
 ) -> Result<(Vec<u8>, u32, u32), AppError> {
     // Decoded the way conversion decodes it: the module the content names,
     // with its EXIF orientation applied, so the preview shows the output.
-    let img = crate::handlers::image::formats::decode_file(source_path)?;
+    let mut img = crate::handlers::image::formats::decode_file(source_path)?;
+    crate::handlers::image::formats::hdr::to_display_if_hdr(source_path, &mut img)?;
 
     let resized = img.thumbnail(requested_size, requested_size);
     let width = resized.width();

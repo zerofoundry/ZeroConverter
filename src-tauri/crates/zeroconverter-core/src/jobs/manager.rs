@@ -728,6 +728,24 @@ impl JobManager {
         }
     }
 
+    /// Jobs that have not ended yet.
+    pub fn unfinished(&self) -> usize {
+        let summary = self.get_queue_summary();
+        summary.queued + summary.running
+    }
+
+    /// Cancels every unfinished job, then waits (at most `wait`) until each
+    /// has stopped and taken its scratch folder and FFmpeg process with it.
+    pub fn cancel_all(&self, wait: std::time::Duration) {
+        for token in self.cancellation_tokens.lock().unwrap().values() {
+            token.cancel();
+        }
+        let end = std::time::Instant::now() + wait;
+        while self.unfinished() > 0 && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
     pub fn purge_terminal_jobs(&self) -> Result<(), AppError> {
         let mut jobs = self.jobs.lock().unwrap();
         let mut tokens = self.cancellation_tokens.lock().unwrap();

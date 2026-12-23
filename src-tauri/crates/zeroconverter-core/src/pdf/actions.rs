@@ -141,6 +141,16 @@ fn source_size(input: &Path) -> Result<u64, AppError> {
     Ok(m.len())
 }
 
+/// Before the large-file question: a yes to it could not help this file.
+fn check_pdf_size(bytes: u64) -> Result<(), AppError> {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    if bytes > super::reader::MAX_INPUT_BYTES {
+        return Err(invalid("Choose a PDF file up to 256 MiB."));
+    }
+    let _ = bytes;
+    Ok(())
+}
+
 #[derive(Serialize)]
 pub struct Inspection {
     pub bytes: u64,
@@ -153,7 +163,11 @@ pub fn inspect(inputs: &[PathBuf], pdf: bool) -> Result<Inspection, AppError> {
     }
     let mut bytes = 0u64;
     for path in inputs {
-        bytes = bytes.saturating_add(source_size(path)?);
+        let size = source_size(path)?;
+        bytes = bytes.saturating_add(size);
+        if pdf {
+            check_pdf_size(size)?;
+        }
         if pdf
             && crate::sniff::try_sniff_file(path).map_err(|e| AppError::Io(e.to_string()))?
                 != Some("pdf")
@@ -167,7 +181,7 @@ pub fn inspect(inputs: &[PathBuf], pdf: bool) -> Result<Inspection, AppError> {
     }
     #[cfg(all(windows, target_arch = "x86_64"))]
     let page_count = if pdf && inputs.len() == 1 && bytes <= LARGE_INPUT_BYTES {
-        Some(super::reader::page_count(&inputs[0])?)
+        super::reader::page_count_if_free(&inputs[0])?
     } else {
         None
     };
@@ -231,7 +245,11 @@ pub fn submit_checked(
     }
     let mut bytes = 0u64;
     for path in &r.inputs {
-        bytes = bytes.saturating_add(source_size(path)?)
+        let size = source_size(path)?;
+        bytes = bytes.saturating_add(size);
+        if r.action != Action::Images {
+            check_pdf_size(size)?;
+        }
     }
     if bytes > LARGE_INPUT_BYTES && !r.confirm_large {
         return Err(AppError::ConsentRequired { bytes });

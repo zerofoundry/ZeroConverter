@@ -900,3 +900,23 @@ fn a_source_that_changed_or_was_not_held_is_kept() {
     recycler(&path).unwrap();
     assert_eq!(*recycled.lock().unwrap(), vec![input]);
 }
+
+#[test]
+fn cancel_all_reaches_every_unfinished_job_and_gives_up_after_the_wait() {
+    let manager = make_manager();
+    let ids = [
+        manager.create_job(dummy_request()),
+        manager.create_job(dummy_request()),
+    ];
+    assert_eq!(manager.unfinished(), 2);
+    // Nothing runs these two, so the wait ends on its own.
+    let wait = std::time::Duration::from_millis(60);
+    let started = std::time::Instant::now();
+    manager.cancel_all(wait);
+    assert!(started.elapsed() >= wait);
+    for id in &ids {
+        assert!(manager.get_cancellation_token(id).is_cancelled());
+        manager.update_status(id, JobStatus::Cancelled).unwrap();
+    }
+    assert_eq!(manager.unfinished(), 0);
+}

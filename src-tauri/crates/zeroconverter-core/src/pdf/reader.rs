@@ -12,7 +12,7 @@ use image::{
 };
 use std::{fs::File, io::Read, path::Path};
 
-const MAX_INPUT_BYTES: u64 = 256 * 1024 * 1024;
+pub(super) const MAX_INPUT_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_PAGES: u32 = 10_000;
 const MAX_TEXT_BYTES: usize = 32 * 1024 * 1024;
 
@@ -86,6 +86,15 @@ pub(super) fn selection(pages: &[u32], total: u32) -> Result<Vec<u32>, AppError>
     } else {
         Ok(pages.to_vec())
     }
+}
+
+/// `None` while another PDF job has the engine: it can hold it for minutes,
+/// and the count is only shown.
+pub fn page_count_if_free(input: &Path) -> Result<Option<u32>, AppError> {
+    if native::busy() {
+        return Ok(None);
+    }
+    page_count(input).map(Some)
 }
 
 pub fn page_count(input: &Path) -> Result<u32, AppError> {
