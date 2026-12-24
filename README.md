@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/media/zeroconverter-lockup-dark.png" alt="ZeroConverter by ZeroFoundry" width="560"></p>
+<p align="center"><img src="docs/media/zeroconverter-lockup-dark.png" alt="ZeroConverter by ZeroSmith" width="560"></p>
 
 <p align="center"><b>Rename a file in Explorer, and it converts.</b><br>
 A free, open-source file converter for Windows. Everything runs on your own PC.</p>
