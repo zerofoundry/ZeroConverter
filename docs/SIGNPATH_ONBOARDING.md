@@ -145,7 +145,7 @@ Once, in SignPath: limit the `release-signing` policy to branch `main` and `.git
 1. Actions → **Signed release** → Run workflow on `main`. It builds the installer and the command line zip, then asks SignPath for the signature.
 2. Approve the request in SignPath. The job waits five and a half hours. After that, **Re-run failed jobs** asks again without building again.
 3. The run checks that Windows trusts the file, that SignPath Foundation is the publisher, and that the timestamp, product name and version are right.
-4. On the maintainer's PC, which holds the updater key, download `signed-installer` and `command-line` into one folder and run `node scripts/release.mjs --signed <folder>`. It checks the signature again, then writes the updater signature, `latest.json` and `SHA256SUMS.txt` for the signed file.
+4. On the maintainer's PC, which holds the updater key, download `signed-installer` and `command-line` **from the same run** into one folder and run `node scripts/release.mjs --signed <folder>`. It checks the signature again, then writes the updater signature, `latest.json` and `SHA256SUMS.txt` for the signed file.
 5. Upload the files in `release/` to a draft release, install over the previous version once, then publish.
 
 Signing changes the installer, so an updater signature or checksum made before it never matches. The updater key stays off GitHub.
