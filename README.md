@@ -29,6 +29,8 @@ As a kid I renamed a video to `.mp3` and waited for it to become a song. ZeroCon
 
 Get the Windows installer from [Releases](https://github.com/ZeroFoundry/ZeroConverter/releases). It installs for the current user, no admin rights needed. Windows 10 or 11 (x64) with WebView2, which Windows 11 already has.
 
+The conversion wheel, `Alt+V` and the PDF tools come with 0.3.0, which is not released yet. The current download is 0.2.5.
+
 Once a day it looks on GitHub for a new version and tells you if there is one. Nothing is downloaded until you choose **Download and restart** in Settings › About, where you can also turn the check off.
 
 The installer is not code-signed yet, so Windows SmartScreen may warn on first run ("More info" → "Run anyway"). Code signing through SignPath Foundation is being set up (see the [code signing policy](#code-signing-policy)). Each release lists the installer's SHA-256 so you can check it.

@@ -13,7 +13,7 @@ This integration is for **test-certificate onboarding**. The existing production
 - The **`test-signing`** policy has purpose **Test signing** and uses the valid self-signed **Test certificate 2026**.
 - Test signing now **requires a trusted build system and origin verification**. Allowed branch: `main`. Allowed build definition: `.github/workflows/signpath-test.yml`.
 - Artifact configuration **`zeroconverter-installer-v1`** has been saved in SignPath and is **VALID**. It matches the checked-in XML at `.signpath/artifact-configurations/zeroconverter-installer-v1.xml`.
-- Artifact configuration **`zeroconverter-installer-v2`** was added on 2026-12-23 and is **VALID**. It matches the XML of that name and also makes SignPath check the product name and version, which the [Foundation conditions](https://signpath.org/terms.html) ask for. Both workflows use it. It has not signed anything yet: the first test run needs these workflows on `main`.
+- Artifact configuration **`zeroconverter-installer-v2`** was added on 2026-12-23 and is **VALID**. It matches the XML of that name and also makes SignPath check the product name and version, which the [Foundation conditions](https://signpath.org/terms.html) ask for. `signed-release.yml` uses it. `signpath-test.yml` stays on v1 while the Foundation reviews that setup, and moves to v2 afterwards. v2 has not signed anything yet.
 - The release certificate is **CSR PENDING** and `release-signing` is **INVALID**. Its existing policy requires trusted origin and one approval by the project maintainer. Allowed branches/build definitions are still broad defaults; restrict them to the actual production release pipeline before activation. Production signing must wait for Foundation review and certificate issuance.
 
 The test certificate was downloaded through the authenticated SignPath UI. Its public DER certificate has SHA-256:
@@ -50,7 +50,7 @@ Repository: `zerofoundry/ZeroConverter` → Settings → Secrets and variables �
 
 The token belongs in the repository's **Actions secret**, not a variable, source file, PR comment, or chat. It must have the existing CI user's permission to submit to `test-signing`. If its one-time value is unavailable, the maintainer must regenerate it in the SignPath CI user page and save the new value in GitHub. Do not change the Tauri updater key.
 
-The artifact configuration slug is explicitly fixed to `zeroconverter-installer-v2`. The workflow validates required settings before building.
+The artifact configuration slug is explicitly fixed to `zeroconverter-installer-v1`. The workflow validates required settings before building.
 
 ## Run the hosted test
 
