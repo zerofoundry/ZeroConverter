@@ -747,6 +747,74 @@ async fn weighted_memory_gate_blocks_second_expensive_worker() {
 }
 
 #[tokio::test]
+async fn stale_secondary_stamp_blocks_assembly_even_after_production() {
+    let manager = make_manager();
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("first.png");
+    let second = dir.path().join("second.png");
+    std::fs::write(&input, b"first").unwrap();
+    std::fs::write(&second, b"second").unwrap();
+    let mut request = dummy_request();
+    request.input_path = input.to_string_lossy().into_owned();
+    request.output_root = dir.path().to_string_lossy().into_owned();
+    request.output_format = OutputFormat("pdf".into());
+    let worker = manager.clone();
+    let id = manager.submit_assembly(request, vec![input, second], move |_, _| {
+        // Simulate a stale planning snapshot without bypassing Windows file protection.
+        let mut held = worker.input_guards.lock().unwrap();
+        let inputs = Arc::get_mut(held.values_mut().next().unwrap()).unwrap();
+        inputs[1].stamp.0 += 1;
+        Ok(vec![1])
+    });
+    assert_eq!(wait_until_terminal(&manager, &id).await, JobStatus::Failed);
+    let failure = manager.get_job(&id).unwrap().failure.unwrap();
+    assert_eq!(failure.stage, JobStage::Execute);
+    assert_eq!(failure.kind, JobFailureKind::Validation);
+    assert!(failure.message.contains("second.png"));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+}
+
+#[tokio::test]
+async fn temporary_owner_outlives_guard_and_cleans_up_on_every_terminal_path() {
+    let manager = make_manager();
+    let output = tempfile::tempdir().unwrap();
+    let existing = output.path().join("snapshot.png");
+    std::fs::write(&existing, b"existing").unwrap();
+    for status in [
+        JobStatus::Cancelled,
+        JobStatus::Failed,
+        JobStatus::Completed,
+    ] {
+        let owner = tempfile::tempdir().unwrap();
+        let input = owner.path().join("snapshot.png");
+        image::RgbImage::new(8, 8).save(&input).unwrap();
+        let mut request = dummy_request();
+        request.input_path = input.to_string_lossy().into_owned();
+        request.output_root = output.path().to_string_lossy().into_owned();
+        request.output_format = OutputFormat("png".into());
+        request.options = json!({"overwrite":true, "recycle_original":true});
+        let pipeline = if status == JobStatus::Failed {
+            empty_registry_pipeline()
+        } else {
+            Arc::new(ConversionPipeline::new(Arc::new(
+                crate::conversion::registry::ConverterRegistry::standard(),
+            )))
+        };
+        let id = manager.submit_temporary(request, pipeline, owner);
+        let queued = manager.get_job(&id).unwrap();
+        assert!(!queued.request.overwrite() && !queued.request.recycle_original());
+        assert!(input.is_file());
+        if status == JobStatus::Cancelled {
+            manager.cancel_job(&id).unwrap();
+        }
+        assert_eq!(wait_until_terminal(&manager, &id).await, status);
+        assert!(!input.parent().unwrap().exists());
+        assert_eq!(std::fs::read(&existing).unwrap(), b"existing");
+    }
+    assert!(output.path().join("snapshot (1).png").is_file());
+}
+
+#[tokio::test]
 async fn real_image_conversion_completes_through_weighted_admission() {
     let temp = tempfile::tempdir().unwrap();
     let input = temp.path().join("source.png");
@@ -831,4 +899,24 @@ fn a_source_that_changed_or_was_not_held_is_kept() {
     let (path, recycler) = mgr.take_recyclable_input(&id).unwrap();
     recycler(&path).unwrap();
     assert_eq!(*recycled.lock().unwrap(), vec![input]);
+}
+
+#[test]
+fn cancel_all_reaches_every_unfinished_job_and_gives_up_after_the_wait() {
+    let manager = make_manager();
+    let ids = [
+        manager.create_job(dummy_request()),
+        manager.create_job(dummy_request()),
+    ];
+    assert_eq!(manager.unfinished(), 2);
+    // Nothing runs these two, so the wait ends on its own.
+    let wait = std::time::Duration::from_millis(60);
+    let started = std::time::Instant::now();
+    manager.cancel_all(wait);
+    assert!(started.elapsed() >= wait);
+    for id in &ids {
+        assert!(manager.get_cancellation_token(id).is_cancelled());
+        manager.update_status(id, JobStatus::Cancelled).unwrap();
+    }
+    assert_eq!(manager.unfinished(), 0);
 }

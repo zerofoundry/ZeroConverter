@@ -1,4 +1,84 @@
 {
+  "news": {
+    "title": "What’s new in ZeroConverter",
+    "trailer": "Trailer preview",
+    "youtube": "Full trailer on YouTube",
+    "wheel": "Conversion wheel",
+    "wheelBody": "Hold the middle mouse button over a file, then release on a format.",
+    "pdf": "PDF tools",
+    "pdfBody": "Merge PDFs, extract pages or turn images into a PDF.",
+    "clipboard": "Convert from the clipboard",
+    "clipboardBody": "Copy an image, then press Alt + V in a folder to save it there.",
+    "discord": "Join ZeroSmith on Discord",
+    "start": "Get started"
+  },
+  "studio": {
+    "converter": "Converter",
+    "formats": "All formats",
+    "fit": "Fit",
+    "crop": "Crop",
+    "iconPreview": "Icon preview",
+    "prev": "Previous image",
+    "next": "Next image",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "mark": "Mark {{name}}",
+    "default": "Default",
+    "selectAll": "Select all visible files",
+    "assign": "Set format",
+    "markHint": "Check files to set a different format",
+    "custom": "Custom targets · {{total}}"
+  },
+  "wheel": {
+    "standard": "Default",
+    "high": "Best quality",
+    "balanced": "Balanced",
+    "small": "Smaller",
+    "jpg": "Photo · no transparency",
+    "webp": "Web image",
+    "avif": "Compact photo",
+    "pdf": "One PDF per image",
+    "png": "Lossless image",
+    "dds": "Game texture",
+    "delay": "Open submenu after",
+    "manual": "Hold or right-click",
+    "animation": "Animate the wheel",
+    "hints": "★ Suggest a format for this source",
+    "layout": "Fixed directions · choosing an occupied slot swaps the two formats.",
+    "restore": "Restore defaults",
+    "saveError": "Could not save preferences.",
+    "hover": "Pause for options",
+    "back": "Back",
+    "more": "More",
+    "hold": "Hold for options",
+    "exact": "Lossless",
+    "clipboard": "Clipboard",
+    "enabled": "Use the conversion wheel",
+    "enabledHint": "Over a file in Explorer or on the desktop, in any of the ways below.",
+    "filesKey": "File under the pointer",
+    "clipboardKey": "Image on the clipboard",
+    "press": "Press the keys",
+    "pressHint": "Use Ctrl or Alt with a letter, number or function key. Backspace turns it off, Esc cancels.",
+    "mouse": "Mouse button",
+    "mouseHint": "Press it over a file. Hold it, move towards a format and let go to convert at once.",
+    "mouseMiddle": "Middle button (wheel)",
+    "mouseBack": "Back side button",
+    "mouseForward": "Forward side button",
+    "off": "Off",
+    "dragKey": "Key while dragging",
+    "dragHint": "Drag files and press this key. Drop them on a format.",
+    "filesHint": "Point at a file and press the keys.",
+    "clipboardHint": "Copy an image or a screenshot first.",
+    "dragPressHint": "Press one key: Space, a letter, a digit or F1–F12. Backspace turns it off, Esc cancels.",
+    "fastJoke": "Brave. At this speed the wheel opens submenus before you have quite decided. If it starts reading your mind, 150 ms calms it down.",
+    "size": "Wheel size",
+    "sizes": {
+      "85": "Small",
+      "100": "Normal",
+      "115": "Large",
+      "130": "Extra large"
+    }
+  },
   "common": {
     "cancel": "Cancel",
     "download": "Download",
@@ -50,6 +130,9 @@
     "convertCount_other": "Convert {{count}} files"
   },
   "option": {
+    "ico_crop": {
+      "label": "Crop"
+    },
     "unset": "Original",
     "quality": {
       "label": "Quality"
@@ -324,7 +407,7 @@
     "soundPick": "Sound",
     "volume": "Sound volume",
     "preview": "Preview",
-    "version": "Version {{version}} · by ZeroFoundry",
+    "version": "Version {{version}} · by ZeroSmith",
     "aboutBody": "Converts images, textures, HDR and audio on this computer, on every CPU core. Nothing is uploaded.",
     "aboutLicense": "Open source under the MIT license. MP3 encoding uses LAME, under the GNU LGPL; the interface fonts Inter, JetBrains Mono and Space Grotesk are under the SIL Open Font License. Their notices and license texts are in the licenses folder next to the program.",
     "updatesTitle": "Updates",
@@ -365,6 +448,19 @@
     "failedBody": "Open ZeroConverter to see what went wrong and try again."
   },
   "native": {
+    "wheel": {
+      "title": "Conversion wheel",
+      "conflict": "Shortcut unavailable. Choose another key.",
+      "noImage": "Copy an image and try again.",
+      "noSelection": "Point at a local file in Explorer or on the desktop.",
+      "tooMany": "Too many files are selected for the wheel (512 at most). Select fewer, or add them in the ZeroConverter window.",
+      "unavailable": "No conversion available for this selection."
+    },
+    "closing": {
+      "body": "Conversions are still running. If you close ZeroConverter now, they stop and their results are not saved. Your original files stay.",
+      "stop": "Stop and close",
+      "keep": "Keep converting"
+    },
     "tray": {
       "open": "Open ZeroConverter",
       "rename": "Convert on rename",
@@ -530,5 +626,30 @@
     "clear": "Clear",
     "emptyTitle": "No activity yet",
     "emptyBody": "Background conversions, watched folder events, and errors appear here in full so nothing gets cut off."
+  },
+  "pdfTools": {
+    "title": "PDF tools",
+    "images": "Images to PDF",
+    "render": "PDF to images",
+    "merge": "Merge PDFs",
+    "extract": "Extract pages",
+    "text": "Extract text",
+    "compact": "Reduce file size",
+    "unavailable": "The PDF reader is unavailable. You can still create PDFs from images.",
+    "sort": "Sort by name",
+    "count": "Pages: {{total}}",
+    "up": "Move {{name}} up",
+    "down": "Move {{name}} down",
+    "pages": "Pages",
+    "all": "All pages",
+    "one": "Select a single PDF.",
+    "beside": "In the first file’s folder",
+    "imagesHint": "Add up to 200 images and arrange them in page order. Each image gets its own page.",
+    "renderHint": "Each selected page is saved as a separate image in a new folder.",
+    "mergeHint": "Select at least two PDFs. Bookmarks, links, forms and signatures may be lost.",
+    "extractHint": "Save selected pages (e.g. 1,3-5) as a single PDF. Bookmarks, links, forms and signatures may be lost.",
+    "textHint": "Extracts only the text layer. No OCR.",
+    "compactHint": "Saves a copy only if it’s smaller, without rasterizing pages. Signatures may become invalid.",
+    "outOfRange": "This PDF has {{total}} pages. Choose pages within that."
   }
 }

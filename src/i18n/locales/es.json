@@ -1,4 +1,84 @@
 {
+  "news": {
+    "title": "Novedades de ZeroConverter",
+    "trailer": "Avance del tráiler",
+    "youtube": "Tráiler completo en YouTube",
+    "wheel": "Rueda de conversión",
+    "wheelBody": "Mantén pulsado el botón central sobre un archivo y suéltalo en un formato.",
+    "pdf": "Herramientas PDF",
+    "pdfBody": "Combina PDF, extrae páginas o convierte imágenes en un PDF.",
+    "clipboard": "Convertir desde el portapapeles",
+    "clipboardBody": "Copia una imagen y pulsa Alt + V en una carpeta para guardarla allí.",
+    "discord": "Únete a ZeroSmith en Discord",
+    "start": "Empezar"
+  },
+  "studio": {
+    "converter": "Convertidor",
+    "formats": "Todos los formatos",
+    "fit": "Ajustar",
+    "crop": "Recortar",
+    "iconPreview": "Vista del icono",
+    "prev": "Imagen anterior",
+    "next": "Imagen siguiente",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "mark": "Marcar {{name}}",
+    "default": "Predeterminado",
+    "selectAll": "Seleccionar archivos visibles",
+    "assign": "Asignar formato",
+    "markHint": "Marca archivos para asignar otro formato",
+    "custom": "Destinos propios · {{total}}"
+  },
+  "wheel": {
+    "standard": "Por defecto",
+    "high": "Máxima calidad",
+    "balanced": "Equilibrada",
+    "small": "Menor",
+    "jpg": "Foto · sin transparencia",
+    "webp": "Imagen web",
+    "avif": "Foto compacta",
+    "pdf": "Un PDF por imagen",
+    "png": "Imagen sin pérdida",
+    "dds": "Textura de juego",
+    "delay": "Abrir submenú tras",
+    "manual": "Mantener o clic derecho",
+    "animation": "Animar la rueda",
+    "hints": "★ Sugerir formato según el origen",
+    "layout": "Direcciones fijas · Elegir un formato en uso intercambia las posiciones.",
+    "restore": "Restablecer",
+    "saveError": "No se pudo guardar.",
+    "hover": "Espera para ver opciones",
+    "back": "Atrás",
+    "more": "Más",
+    "hold": "Mantén pulsado para ver opciones",
+    "exact": "Sin pérdida",
+    "clipboard": "Portapapeles",
+    "enabled": "Usar la rueda de conversión",
+    "enabledHint": "Sobre un archivo en el Explorador o en el escritorio, de cualquiera de estas formas.",
+    "filesKey": "Archivo bajo el puntero",
+    "clipboardKey": "Imagen del portapapeles",
+    "press": "Pulsa las teclas",
+    "pressHint": "Usa Ctrl o Alt con una letra, un número o una tecla de función. Retroceso la desactiva, Esc cancela.",
+    "mouse": "Botón del ratón",
+    "mouseHint": "Púlsalo sobre un archivo. Mantenlo, muévete hacia un formato y suelta para convertir al instante.",
+    "mouseMiddle": "Botón central (rueda)",
+    "mouseBack": "Botón lateral Atrás",
+    "mouseForward": "Botón lateral Adelante",
+    "off": "Desactivado",
+    "dragKey": "Tecla al arrastrar",
+    "dragHint": "Arrastra archivos y pulsa esta tecla. Suéltalos sobre un formato.",
+    "filesHint": "Apunta a un archivo y pulsa las teclas.",
+    "clipboardHint": "Copia antes una imagen o una captura.",
+    "dragPressHint": "Pulsa una tecla: Espacio, una letra, un número o F1–F12. Retroceso la desactiva, Esc cancela.",
+    "fastJoke": "Valiente. A esta velocidad la rueda abre submenús antes de que te decidas. Si empieza a leerte la mente, 150 ms la calman.",
+    "size": "Tamaño de la rueda",
+    "sizes": {
+      "85": "Pequeña",
+      "100": "Normal",
+      "115": "Grande",
+      "130": "Muy grande"
+    }
+  },
   "common": {
     "cancel": "Cancelar",
     "download": "Descargar",
@@ -52,6 +132,9 @@
     "convertCount_other": "Convertir {{count}} archivos"
   },
   "option": {
+    "ico_crop": {
+      "label": "Recortar"
+    },
     "unset": "Original",
     "quality": {
       "label": "Calidad"
@@ -329,7 +412,7 @@
     "soundPick": "Sonido",
     "volume": "Volumen",
     "preview": "Probar",
-    "version": "Versión {{version}} · de ZeroFoundry",
+    "version": "Versión {{version}} · de ZeroSmith",
     "aboutBody": "Convierte imágenes, texturas, HDR y audio en este equipo, con todos los núcleos de la CPU. No se sube nada.",
     "aboutLicense": "Código abierto con licencia MIT. La codificación MP3 usa LAME, con licencia GNU LGPL; las fuentes de la interfaz Inter, JetBrains Mono y Space Grotesk tienen licencia SIL Open Font License. Sus avisos y textos de licencia están en la carpeta licenses junto al programa.",
     "updatesTitle": "Actualizaciones",
@@ -372,6 +455,19 @@
     "failedBody": "Abre ZeroConverter para ver qué falló y volver a intentarlo."
   },
   "native": {
+    "wheel": {
+      "title": "Rueda de conversión",
+      "conflict": "Atajo no disponible. Elige otra tecla.",
+      "noImage": "Copia una imagen y vuelve a intentarlo.",
+      "noSelection": "Apunta a un archivo local en el Explorador o el escritorio.",
+      "tooMany": "Hay demasiados archivos seleccionados para la rueda (512 como máximo). Selecciona menos o añádelos en la ventana de ZeroConverter.",
+      "unavailable": "No se puede convertir esta selección."
+    },
+    "closing": {
+      "body": "Todavía hay conversiones en curso. Si cierras ZeroConverter ahora, se detendrán y no se guardarán sus resultados. Tus archivos originales se conservan.",
+      "stop": "Detener y cerrar",
+      "keep": "Seguir convirtiendo"
+    },
     "tray": {
       "open": "Abrir ZeroConverter",
       "rename": "Convertir al cambiar el nombre",
@@ -539,5 +635,30 @@
     "clear": "Limpiar",
     "emptyTitle": "Sin actividad aún",
     "emptyBody": "Las conversiones en segundo plano, las carpetas vigiladas y los errores aparecen aquí completos."
+  },
+  "pdfTools": {
+    "title": "Herramientas PDF",
+    "images": "Imágenes a PDF",
+    "render": "PDF a imágenes",
+    "merge": "Unir PDF",
+    "extract": "Extraer páginas",
+    "text": "Extraer texto",
+    "compact": "Reducir tamaño",
+    "unavailable": "El lector de PDF no está disponible. Puedes crear PDF a partir de imágenes.",
+    "sort": "Ordenar por nombre",
+    "count": "Páginas: {{total}}",
+    "up": "Subir {{name}}",
+    "down": "Bajar {{name}}",
+    "pages": "Páginas",
+    "all": "Todas las páginas",
+    "one": "Selecciona un solo PDF.",
+    "beside": "En la carpeta del primer archivo",
+    "imagesHint": "Añade hasta 200 imágenes y cambia su orden. Cada imagen ocupa una página.",
+    "renderHint": "Cada página seleccionada se guarda como una imagen independiente en una carpeta nueva.",
+    "mergeHint": "Selecciona al menos dos PDF. Pueden perderse los marcadores, enlaces, formularios y firmas.",
+    "extractHint": "Guarda las páginas seleccionadas (p. ej., 1,3-5) en un solo PDF. Pueden perderse los marcadores, enlaces, formularios y firmas.",
+    "textHint": "Solo se extrae la capa de texto. No se aplica OCR.",
+    "compactHint": "Se guarda una copia solo si ocupa menos, sin rasterizar las páginas. Las firmas pueden quedar invalidadas.",
+    "outOfRange": "Este PDF tiene {{total}} páginas. Elige páginas dentro de ese rango."
   }
 }

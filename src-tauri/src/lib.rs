@@ -20,6 +20,14 @@ pub mod settings;
 pub mod tray;
 pub mod updater;
 pub mod watch_folders;
+#[cfg(windows)]
+mod wheel;
+#[cfg(windows)]
+mod wheel_clipboard;
+#[cfg(windows)]
+mod wheel_input;
+#[cfg(windows)]
+mod wheel_selection;
 
 pub struct AppState {
     pub pipeline: Arc<ConversionPipeline>,
@@ -143,6 +151,8 @@ pub fn run() {
             let from_menu = crate::context_menu::convert_request(&args);
             crate::tray::create(&handle)?;
             crate::receipt::init(&handle)?;
+            #[cfg(windows)]
+            crate::wheel::start(&handle, &settings);
             // Launched by Windows at sign-in, or by the right-click menu: stay
             // in the tray.
             if let Some((target, file)) = from_menu {
@@ -157,6 +167,8 @@ pub fn run() {
             // the file gets its old name back. After Convert the job has
             // been taken. Either way, the next request can now open.
             if let tauri::WindowEvent::Destroyed = event {
+                #[cfg(windows)]
+                crate::wheel::closed(window.app_handle(), window.label());
                 if let Some(id) = window.label().strip_prefix("quick-") {
                     crate::rename_convert::state(window.app_handle())
                         .quick_closed(window.app_handle(), id);
@@ -164,6 +176,11 @@ pub fn run() {
             }
             // Closing the main window keeps rename-to-convert running in the tray.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // The wheel is hidden, never closed, so it can open again at once.
+                #[cfg(windows)]
+                if crate::wheel::hide(window) {
+                    api.prevent_close();
+                }
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();
@@ -183,13 +200,23 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             api::bridge::get_app_status,
+            api::pdf_commands::pdf_capabilities,
+            api::pdf_commands::pdf_inspect,
+            api::pdf_commands::pdf_submit,
+            api::wheel_commands::wheel_status,
+            api::wheel_commands::wheel_configure,
+            api::wheel_commands::wheel_suspend,
+            api::wheel_commands::wheel_region,
+            api::wheel_commands::wheel_log,
+            api::wheel_commands::wheel_open_settings,
+            api::wheel_commands::wheel_source,
+            api::wheel_commands::wheel_submit,
             api::bridge::get_app_capabilities,
             api::bridge::attach_job_events,
             api::bridge::submit_conversion_batch,
             api::bridge::preflight_conversion,
             api::bridge::get_queue_status,
             api::bridge::list_jobs,
-            api::bridge::get_job_status,
             api::bridge::cancel_job,
             api::bridge::purge_jobs,
             api::bridge::get_files_metadata,

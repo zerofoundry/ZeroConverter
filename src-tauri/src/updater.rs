@@ -143,16 +143,22 @@ pub async fn download_and_install(app: &AppHandle) -> Result<(), String> {
     let bytes = within(DOWNLOAD_LIMIT, update.download(|_, _| {}, || {}))
         .await?
         .map_err(|e| e.to_string())?;
-    // The installer closes the app: let a file swap under way finish first.
+    // The installer closes the app: end the work under way first.
+    let closing = app.clone();
+    let stopped = tauri::async_runtime::spawn_blocking(move || {
+        let go_on = crate::tray::may_stop_conversions(&closing);
+        if go_on {
+            crate::tray::stop_work(&closing);
+        }
+        go_on
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if !stopped {
+        return Err("The update waits until your conversions are done.".into());
+    }
     let rc = crate::rename_convert::state(app);
     let wf = crate::watch_folders::state(app);
-    let closing_rc = rc.clone();
-    let closing_wf = wf.clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        closing_wf.shut_down(crate::tray::SHUTDOWN_WAIT);
-        closing_rc.shut_down(crate::tray::SHUTDOWN_WAIT);
-    })
-    .await;
     update.install(bytes).map_err(|e| {
         // Still running: go on converting.
         rc.resume();

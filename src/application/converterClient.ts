@@ -24,6 +24,8 @@ export class VideoEngineDeclined extends Error {
  * the gateway or stores.
  */
 export const converterClient = {
+  wheelSource: converterGateway.wheelSource,
+  wheelSubmit: converterGateway.wheelSubmit,
   async getStatus() {
     return await converterGateway.getAppStatus();
   },
@@ -95,10 +97,6 @@ export const converterClient = {
 
   async listJobs(): Promise<JobStatusDto[]> {
     return await converterGateway.listJobs();
-  },
-
-  async getJobStatus(jobId: string): Promise<JobStatusDto> {
-    return await converterGateway.getJobStatus(jobId);
   },
 
   async cancelJob(jobId: string): Promise<void> {

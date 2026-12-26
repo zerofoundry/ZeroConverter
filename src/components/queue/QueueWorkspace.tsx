@@ -5,13 +5,13 @@ import { JobStatusDto, QueueSummaryDto, AppCapabilitiesDto } from "../../applica
 import { PendingFile } from "../../application/converterStore";
 import { QueueRow } from "./QueueRow";
 import { QueueHeader } from "./QueueHeader";
-import { ManifestGrid } from "./ManifestGrid";
+import { ManifestGrid, type AssignmentProps } from "./ManifestGrid";
 import { EmptyWorkspace } from "../states/EmptyWorkspace";
 import { VideoEngineCard } from "./VideoEngineCard";
 import { ErrorNotice } from "./ErrorNotice";
 import type { VideoEngineState } from "../../application/converterTypes";
 
-interface QueueWorkspaceProps {
+interface QueueWorkspaceProps extends AssignmentProps {
   jobs: JobStatusDto[];
   pendingFiles: PendingFile[];
   summary: QueueSummaryDto | null;
@@ -69,6 +69,7 @@ function useMeasuredHeight() {
 }
 
 export const QueueWorkspace: React.FC<QueueWorkspaceProps> = ({
+  targets,onTarget,
   jobs,
   pendingFiles,
   summary,
@@ -164,6 +165,8 @@ export const QueueWorkspace: React.FC<QueueWorkspaceProps> = ({
         {hasPending && (
           <div className={`flex flex-col min-h-0 ${hasJobs ? 'h-[45%] shrink-0 border-b border-separator' : 'flex-1'}`}>
             <ManifestGrid
+              targets={targets}
+              onTarget={onTarget}
               files={shownFiles}
               selectedId={selectedPendingId}
               onSelect={onSelectPending}

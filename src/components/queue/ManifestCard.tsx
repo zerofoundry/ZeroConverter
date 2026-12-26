@@ -1,4 +1,4 @@
-import React from "react";
+import type { TargetRow } from "../../application/batchTargets.mjs";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PendingFile } from "../../application/converterStore";
@@ -7,6 +7,10 @@ import { useThumbnail } from "../../application/thumbnailService";
 
 interface ManifestCardProps {
   file: PendingFile;
+  target?: TargetRow;
+  checked: boolean;
+  onCheck: () => void;
+  onTarget: (target: string) => void;
   isSelected: boolean;
   onSelect: (id: string) => void;
   onRemove: (id: string) => void;
@@ -21,95 +25,84 @@ const formatSize = (bytes: number) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const ManifestCardInner: React.FC<ManifestCardProps> = ({
+export function ManifestCard({
   file,
   isSelected,
   onSelect,
   onRemove,
-  removeDisabled = false,
-}) => {
+  removeDisabled,
+  target,
+  checked,
+  onCheck,
+  onTarget,
+}: ManifestCardProps) {
   const { t } = useTranslation();
-  const isError = file.status === 'Error' || file.status === 'Unsupported';
-  const isPending = file.status === 'Idle';
-
-  // Use lazy thumbnail instead of full-res src
-  const thumbnail = useThumbnail(file.kind === 'image' ? file.path : undefined);
-  const size = formatSize(file.sizeBytes);
-
+  const thumbnail = useThumbnail(file.kind === "image" ? file.path : undefined);
+  const error = file.status === "Unsupported" || file.status === "Error";
   return (
-    <div
-      onClick={() => onSelect(file.id)}
-      data-press="wide"
-      className={`group relative flex cursor-pointer select-none flex-col overflow-hidden rounded-card border ${
-        isSelected
-          ? "border-selected-border bg-selected outline outline-1 -outline-offset-1 outline-selected-border"
-          : "border-separator bg-surface-1 hover:border-border-strong"
-      }`}
-    >
-      {/* The picture runs edge to edge; one hairline separates it from the text. */}
-      <div className="grid aspect-[4/3] w-full place-items-center overflow-hidden border-b border-separator bg-subtle">
-        {isPending ? (
-          <div className="h-4 w-4 animate-spin rounded-full border-2 border-border-strong border-t-transparent" />
-        ) : thumbnail ? (
-          <img
-            src={thumbnail}
-            alt=""
-            className={`h-full w-full object-cover ${isError ? "opacity-50" : ""}`}
-            loading="lazy"
-            decoding="async"
-          />
-        ) : (file.kind === 'image' && !isError && thumbnail === undefined) ? (
-          // Thumbnail is generating — show subtle shimmer placeholder
-          <div className="h-full w-full animate-pulse bg-surface-2" />
-        ) : (
-          <FileTypeIcon kind={file.kind} className="h-7 w-7 opacity-40" />
-        )}
-      </div>
-
+    <div className="zc-file-row" data-active={isSelected}>
+      <input
+        type="checkbox"
+        className="zc-check"
+        checked={checked}
+        onChange={onCheck}
+        disabled={!target || removeDisabled}
+        aria-label={t("studio.mark", { name: file.name })}
+      />
       <button
         type="button"
-        onClick={(e) => { e.stopPropagation(); onSelect(file.id); }}
-        data-press="none"
-        className="w-full px-2.5 py-2 text-start"
-        aria-label={t("queue.selectFile", { name: file.name })}
+        className="flex min-w-0 flex-1 items-center gap-3 text-start"
         aria-pressed={isSelected}
-        title={file.name}
+        aria-label={t("queue.selectFile", { name: file.name })}
+        onClick={() => onSelect(file.id)}
       >
-        <div className="truncate text-[12px] font-medium text-text-primary">{file.name}</div>
-        <div className={`mt-0.5 truncate text-[11px] tabular-nums ${isError ? "text-danger" : "text-text-tertiary"}`}>
-          {isError
-            ? file.status === "Unsupported" ? t("status.notSupported") : t("status.cantBeRead")
-            : [file.extension.toUpperCase(), size].filter(Boolean).join(" · ")}
-        </div>
+        <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-control bg-subtle">
+          {thumbnail ? (
+            <img src={thumbnail} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <FileTypeIcon kind={file.kind} className="h-5 w-5 text-text-tertiary" />
+          )}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-[12px] font-medium" dir="auto" title={file.name}>
+            {file.name}
+          </span>
+          <span className={"block truncate text-[11px] " + (error ? "text-danger" : "text-text-tertiary")}>
+            {error
+              ? t(file.status === "Unsupported" ? "status.notSupported" : "status.cantBeRead")
+              : file.status === "Idle"
+                ? t("common.checking")
+                : [file.extension.toUpperCase(), formatSize(file.sizeBytes)].filter(Boolean).join(" · ")}
+          </span>
+        </span>
       </button>
-
+      {target && (
+        <select
+          className="zc-field zc-row-target"
+          data-custom={!!file.targetOverride}
+          value={file.targetOverride ?? ""}
+          aria-label={file.name + " · " + t("rail.outputFormat")}
+          disabled={removeDisabled}
+          onChange={(e) => onTarget(e.target.value)}
+        >
+          <option value="">
+            {t("studio.default")} · {target.base.toUpperCase() || "—"}
+          </option>
+          {target.allowed.map((fmt) => (
+            <option value={fmt} key={fmt}>
+              {fmt.toUpperCase()}
+            </option>
+          ))}
+        </select>
+      )}
       <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove(file.id);
-        }}
-        disabled={removeDisabled}
-        data-press="icon"
-        className="absolute end-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-control bg-app/80 text-text-secondary opacity-0 hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 disabled:hidden"
-        title={t("queue.remove", { name: file.name })}
+        className="zc-icon-btn"
         aria-label={t("queue.remove", { name: file.name })}
+        disabled={removeDisabled}
+        onClick={() => onRemove(file.id)}
       >
-        <X size={13} strokeWidth={2} aria-hidden="true" />
+        <X size={14} />
       </button>
     </div>
   );
-};
-
-// React.memo prevents re-renders when parent list re-renders but this card's props haven't changed.
-// This is critical for virtualized lists — without memo, every scroll triggers re-render of all visible cards.
-export const ManifestCard = React.memo(ManifestCardInner, (prev, next) => {
-  return (
-    prev.file.id === next.file.id &&
-    prev.file.status === next.file.status &&
-    prev.file.path === next.file.path &&
-    prev.file.sizeBytes === next.file.sizeBytes &&
-    prev.isSelected === next.isSelected &&
-    prev.removeDisabled === next.removeDisabled
-  );
-});
+}

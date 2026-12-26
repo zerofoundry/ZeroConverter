@@ -11,8 +11,9 @@
 // NOTES:
 //   The frontend sends user intent; the backend generates final output paths.
 // ==============================================================================
+import { assignTarget, planTargets, conversionOptions } from "./batchTargets.mjs";
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
-import { draftKey, liveDrafts, missingRequiredSpecs, optionLabel, optionSpecsFor, requestOptions, withValue, type DraftError, type OptionValues } from './outputOptions.mjs';
+import { draftKey, liveDrafts, missingRequiredSpecs, optionLabel, optionSpecsFor, withValue, type DraftError, type OptionValues } from './outputOptions.mjs';
 import i18n from "../i18n";
 import { confirmAction, pickInputFiles, pickOutputDirectory } from "../platform/tauri/dialogGateway";
 import { toAssetUrl } from "../platform/tauri/assetGateway";
@@ -22,7 +23,7 @@ import { useAppCapabilities } from "./capabilitiesStore";
 import { SettingsManager } from "./settingsStore";
 import { availableOutputFormats, findFormatByExtension, pickSupportedFormat } from "./formatCatalog.mjs";
 import { applyMetadata, markProbeFailed } from "./intake.mjs";
-import { createLatestOnly } from "./latestOnly.mjs";
+import { createLatestOnly, createSnapshotReplay } from "./latestOnly.mjs";
 import { forgetThumbnails } from "./thumbnailService";
 import { createSubmitGuard, ffmpegNeed, submittedIds, submittedRemainder } from "./submission.mjs";
 
@@ -32,9 +33,9 @@ export interface AppStatus {
 }
 
 /** Same limit as the backend's `LARGE_INPUT_BYTES`. */
-const LARGE_INPUT_BYTES = 100 * 1024 * 1024;
+export const LARGE_INPUT_BYTES = 100 * 1024 * 1024;
 
-function formatSize(bytes: number): string {
+export function formatSize(bytes: number): string {
   const gb = bytes / 1024 ** 3;
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
 }
@@ -49,6 +50,7 @@ export interface PendingFile {
   probeStatus: 'Provisional' | 'Recognized' | 'Failed';
   status: 'Idle' | 'Ready' | 'Unsupported' | 'Error';
   thumbnailSrc?: string;
+  targetOverride?: string;
   // Audio Metadata (Optional)
   durationSeconds?: number;
   sampleRate?: number;
@@ -133,8 +135,46 @@ export function useBatchConverter() {
   // Several syncs can overlap (submit, cancel, the 15 s poll); only the newest
   // snapshot is applied, so an older one cannot put finished jobs back to Running.
   const syncLatestRef = useRef(createLatestOnly());
+  // A quick job can finish while the snapshot that lists it is on its way.
+  // Its events find no row yet, so they are applied again after the snapshot.
+  const replayRef = useRef(createSnapshotReplay<JobEventDto>());
+  const applyJobEvent = useCallback((event: JobEventDto) => {
+    switch (event.type) {
+      case "JobStatusChanged":
+        setJobs(prev => prev.map(j =>
+          j.id === event.payload.id ? { ...j, status: event.payload.status } : j
+        ));
+        break;
+      case "JobProgressUpdated":
+        setJobs(prev => prev.map(j =>
+          j.id === event.payload.id ? { ...j, progress: event.payload.progress } : j
+        ));
+        break;
+      case "JobCompleted":
+        setJobs(prev => prev.map(j =>
+          j.id === event.payload.id ? { ...j, status: "Completed", result: event.payload.result } : j
+        ));
+        break;
+      case "JobFailed":
+        setJobs(prev => prev.map(j =>
+          j.id === event.payload.id ? { ...j, status: "Failed", failure: event.payload.failure, result: { success: false, output_path: null, message: event.payload.failure.message } } : j
+        ));
+        break;
+      case "QueueSummaryChanged":
+        setQueueSummary(event.payload.summary);
+        break;
+      default:
+        break;
+    }
+  }, []);
+  const handleJobEvent = useCallback((event: JobEventDto) => {
+    replayRef.current.note(event);
+    applyJobEvent(event);
+  }, [applyJobEvent]);
+
   const syncQueue = useCallback(async () => {
     const token = syncLatestRef.current.begin();
+    replayRef.current.begin();
     try {
       const [jobsList, summary] = await Promise.all([
         converterClient.listJobs(),
@@ -143,11 +183,13 @@ export function useBatchConverter() {
       if (!syncLatestRef.current.isCurrent(token)) return;
       setJobs(jobsList);
       setQueueSummary(summary);
+      replayRef.current.end().forEach(applyJobEvent);
     } catch (e: any) {
       if (!syncLatestRef.current.isCurrent(token)) return;
+      replayRef.current.end();
       setError(i18n.t("error.sync", { detail: String(e) }));
     }
-  }, []);
+  }, [applyJobEvent]);
 
   // 🔴 Settings Lifecycle: Load on Mount
   useEffect(() => {
@@ -194,6 +236,13 @@ export function useBatchConverter() {
     return detectedFamilies.length > 1;
   }, [detectedFamilies]);
 
+  const [iconSize, setIconSize] = useState(256);
+  const targets = useMemo(() => planTargets(capabilities, pendingFiles, format, familyFormats, isMixedBatch),
+    [capabilities, pendingFiles, format, familyFormats, isMixedBatch]);
+  const setFileTarget = useCallback((ids: ReadonlySet<string>, target: string) => {
+    if (!isSubmitting) setPendingFiles(files => assignTarget(files, targets.rows, ids, target));
+  }, [targets, isSubmitting]);
+
   // 🔴 Preflight Effect
   useEffect(() => {
     const latest = preflightLatestRef.current;
@@ -209,20 +258,15 @@ export function useBatchConverter() {
       return;
     }
 
-    const fileFormat = isMixedBatch ? (familyFormats[activeFile.kind] ?? format) : format;
+    const fileFormat = targets.rows.get(activeFile.id)?.target;
     if (fileFormat !== 'ico') {
       setPreflightResult(null);
       return;
     }
 
-    const specs = optionSpecsFor(capabilities, activeFile.kind, fileFormat);
-    const section = [{ family: activeFile.kind, target: fileFormat, specs }];
-    if (liveDrafts(optionDrafts, section, optionValues).size > 0 || missingRequiredSpecs(section, optionValues).length > 0) {
-      setPreflightResult(null);
-      return;
-    }
+    setPreflightResult(null);
     const req: BatchItemRequest = {
-      ...requestOptions(specs, optionValues, activeFile.kind, fileFormat),
+      ...conversionOptions(capabilities, activeFile.kind, fileFormat, optionValues, iconSize),
       input_path: activeFile.path,
       output_folder: outputDirectory || null,
       output_format: fileFormat,
@@ -246,37 +290,7 @@ export function useBatchConverter() {
       clearTimeout(timeout);
       latest.cancel();
     };
-  }, [pendingFiles, selectedPendingId, format, familyFormats, isMixedBatch, overwrite, outputDirectory, optionValues, optionDrafts, capabilities]);
-
-  const handleJobEvent = useCallback((event: JobEventDto) => {
-    switch (event.type) {
-      case "JobStatusChanged":
-        setJobs(prev => prev.map(j =>
-          j.id === event.payload.id ? { ...j, status: event.payload.status } : j
-        ));
-        break;
-      case "JobProgressUpdated":
-        setJobs(prev => prev.map(j =>
-          j.id === event.payload.id ? { ...j, progress: event.payload.progress } : j
-        ));
-        break;
-      case "JobCompleted":
-        setJobs(prev => prev.map(j =>
-          j.id === event.payload.id ? { ...j, status: "Completed", result: event.payload.result } : j
-        ));
-        break;
-      case "JobFailed":
-        setJobs(prev => prev.map(j =>
-          j.id === event.payload.id ? { ...j, status: "Failed", failure: event.payload.failure, result: { success: false, output_path: null, message: event.payload.failure.message } } : j
-        ));
-        break;
-      case "QueueSummaryChanged":
-        setQueueSummary(event.payload.summary);
-        break;
-      default:
-        break;
-    }
-  }, []);
+  }, [pendingFiles, selectedPendingId, targets, iconSize, overwrite, outputDirectory, optionValues, optionDrafts, capabilities]);
 
   // Sync Logic
   useEffect(() => {
@@ -297,9 +311,12 @@ export function useBatchConverter() {
       await syncQueue();
     };
     initialize();
+    const wheelSync = new BroadcastChannel("zc-wheel-submitted");
+    wheelSync.onmessage = () => void syncQueue();
     reconcileIntervalRef.current = window.setInterval(syncQueue, 15000);
     return () => {
       mounted = false;
+      wheelSync.close();
       if (streamCleanupRef.current) streamCleanupRef.current();
       if (reconcileIntervalRef.current) window.clearInterval(reconcileIntervalRef.current);
     };
@@ -462,13 +479,14 @@ export function useBatchConverter() {
    *  family and the chosen format, so the panel is not empty. */
   const optionSections = useMemo(() => {
     if (!capabilities) return [];
-    const targets = isMixedBatch
-      ? detectedFamilies.map((family) => ({ family, target: familyFormats[family] ?? "" }))
-      : [{ family: detectedFamilies[0] ?? capabilities.families[0]?.family ?? "", target: format }];
-    return targets
-      .filter(({ family, target }) => family && target)
-      .map(({ family, target }) => ({ family, target, specs: optionSpecsFor(capabilities, family, target) }));
-  }, [capabilities, isMixedBatch, detectedFamilies, familyFormats, format]);
+    const sections = targets.groups.length ? targets.groups : isMixedBatch
+      ? detectedFamilies.map(family => ({family, target: familyFormats[family] ?? ""}))
+      : [{family: detectedFamilies[0] ?? capabilities.families[0]?.family ?? "", target: format}];
+    return sections.filter(s => s.family && s.target).map(({family, target}) => {
+      const specs = optionSpecsFor(capabilities, family, target);
+      return { family, target, specs: target === "ico" ? specs.filter(s => !s.key.startsWith("resize_")) : specs };
+    });
+  }, [capabilities, isMixedBatch, detectedFamilies, familyFormats, format, targets]);
 
   // Persisted settings may name formats that no longer exist or have no route.
   // Reconcile after BOTH the backend capability load and persisted setting load.
@@ -506,12 +524,8 @@ export function useBatchConverter() {
 
   const canSubmit = useMemo(() => {
     if (liveOptionDrafts.size > 0 || missingOptions.length > 0) return false;
-    const ready = pendingFiles.filter(f => f.status === "Ready" && f.kind !== "unknown");
-    return ready.length > 0 && ready.every(file => {
-      const selected = isMixedBatch ? familyFormats[file.kind] : format;
-      return availableOutputFormats(capabilities, file.kind, [file.extension]).includes(selected);
-    });
-  }, [pendingFiles, isMixedBatch, familyFormats, format, capabilities, liveOptionDrafts, missingOptions]);
+    return targets.rows.size > 0 && [...targets.rows.values()].every(row => row.valid);
+  }, [targets, liveOptionDrafts, missingOptions]);
 
   /** Why Convert is unavailable, or what will be skipped, in plain words. */
   const submitHint = useMemo(() => {
@@ -527,12 +541,9 @@ export function useBatchConverter() {
     if (pendingFiles.length === 0) return null;
     const ready = pendingFiles.filter(f => f.status === "Ready" && f.kind !== "unknown");
     const skipped = pendingFiles.length - ready.length;
-    const blocked = ready.find(file => {
-      const selected = isMixedBatch ? familyFormats[file.kind] : format;
-      return !selected || !availableOutputFormats(capabilities, file.kind, [file.extension]).includes(selected);
-    });
+    const blocked = ready.find(file => !targets.rows.get(file.id)?.valid);
     if (blocked) {
-      const selected = isMixedBatch ? familyFormats[blocked.kind] : format;
+      const selected = targets.rows.get(blocked.id)?.target;
       return selected
         ? i18n.t("hint.cannotConvert", { name: blocked.name, format: selected.toUpperCase() })
         : i18n.t("hint.pickFormat");
@@ -540,7 +551,7 @@ export function useBatchConverter() {
     if (ready.length === 0) return i18n.t("hint.nothingReadable");
     if (skipped > 0) return i18n.t("hint.skipped", { count: skipped });
     return null;
-  }, [pendingFiles, isMixedBatch, familyFormats, format, capabilities, liveOptionDrafts]);
+  }, [pendingFiles, targets, liveOptionDrafts, missingOptions]);
 
   const submitBatch = useCallback(async () => {
     const validFiles = pendingFiles.filter(f => f.status === 'Ready' && f.kind !== 'unknown');
@@ -572,10 +583,7 @@ export function useBatchConverter() {
       setError(null);
 
       const conversions: BatchItemRequest[] = validFiles.map(file => {
-        // Per-family format resolution: in mixed batches, each family uses its own target
-        const fileFormat = isMixedBatch
-          ? (familyFormats[file.kind] || format)
-          : format;
+        const fileFormat = targets.rows.get(file.id)?.target ?? "";
 
         // Check this exact route even if the UI changed during a pending async update.
         if (!availableOutputFormats(capabilities, file.kind, [file.extension]).includes(fileFormat)) {
@@ -583,9 +591,8 @@ export function useBatchConverter() {
         }
 
         // Only the options this target honours, as the engine declares them.
-        const specs = optionSpecsFor(capabilities, file.kind, fileFormat);
         return {
-          ...requestOptions(specs, optionValues, file.kind, fileFormat),
+          ...conversionOptions(capabilities, file.kind, fileFormat, optionValues, iconSize),
           input_path: file.path,
           output_folder: outputDirectory || null,
           output_format: fileFormat,
@@ -626,7 +633,7 @@ export function useBatchConverter() {
       setIsSubmitting(false);
       submitGuardRef.current.leave();
     }
-  }, [pendingFiles, format, familyFormats, isMixedBatch, overwrite, recycleOriginal, outputDirectory, optionValues, syncQueue, canSubmit, capabilities]);
+  }, [pendingFiles, targets, iconSize, overwrite, recycleOriginal, outputDirectory, optionValues, syncQueue, canSubmit, capabilities]);
 
   const cancelJob = useCallback(async (jobId: string) => {
     try {
@@ -689,6 +696,7 @@ export function useBatchConverter() {
 
   return {
     pendingFiles,
+    targets, setFileTarget, iconSize, setIconSize,
     selectedPendingId,
     availableFormats,
     canSubmit,

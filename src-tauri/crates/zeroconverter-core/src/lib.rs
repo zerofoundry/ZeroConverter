@@ -30,6 +30,7 @@ pub mod conversion;
 pub mod handlers;
 pub mod image_limits;
 pub mod jobs;
+pub mod pdf;
 pub mod probe;
 pub mod sniff;
 pub mod thumbnails;

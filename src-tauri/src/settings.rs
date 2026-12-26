@@ -69,6 +69,16 @@ pub struct Settings {
     pub watch_folders: Vec<WatchFolderRule>,
     /// "Convert with ZeroConverter" in Explorer's right-click menu.
     pub context_menu: bool,
+    /// The conversion wheel's global shortcuts are registered.
+    pub wheel: bool,
+    /// "Alt+Q": opens the wheel for the file under the pointer.
+    pub wheel_files: String,
+    /// "Alt+V": opens the wheel for the image on the clipboard.
+    pub wheel_clipboard: String,
+    /// "middle", "x1" or "x2": press it over a file. Empty for none.
+    pub wheel_mouse: String,
+    /// "Space" by default: press it while dragging files. Empty for none.
+    pub wheel_drag_key: String,
     /// The "still running in the tray" hint was shown once.
     pub tray_hint_shown: bool,
     /// Desktop notification cards.
@@ -94,6 +104,11 @@ impl Default for Settings {
             folder_badges: true,
             watch_folders: Vec::new(),
             context_menu: true,
+            wheel: true,
+            wheel_files: "Alt+Q".into(),
+            wheel_clipboard: "Alt+V".into(),
+            wheel_mouse: "middle".into(),
+            wheel_drag_key: "Space".into(),
             tray_hint_shown: false,
             notify: true,
             notify_sound: true,
@@ -126,8 +141,24 @@ pub fn load_for_uninstall() -> Settings {
 
 pub fn load(app: &AppHandle) -> Settings {
     match path(app) {
-        Some(p) => from_read(std::fs::read(p)),
+        Some(p) => from_read(read_patiently(|| std::fs::read(&p))),
         None => from_read(Err(std::io::Error::other("no settings folder"))),
+    }
+}
+
+/// The saved settings, or `None` when there is a file that cannot be read,
+/// now or as settings. For a caller that will write back what it got here:
+/// `load`'s safe defaults would then replace the user's own lists.
+pub fn load_saved(app: &AppHandle) -> Option<Settings> {
+    let p = path(app)?;
+    saved(read_patiently(|| std::fs::read(&p)))
+}
+
+fn saved(read: std::io::Result<Vec<u8>>) -> Option<Settings> {
+    match read {
+        Ok(bytes) => serde_json::from_slice(&bytes).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Settings::default()),
+        Err(_) => None,
     }
 }
 
@@ -150,15 +181,16 @@ fn parse(bytes: Option<&[u8]>) -> Settings {
 }
 
 /// Everything that acts on its own starts off: rename-to-convert, the
-/// right-click menu and the update check. The user turns back on what they
+/// right-click menu, the wheel's shortcuts and the update check. The user turns back on what they
 /// want; a choice they made is never undone by a damaged file.
-fn safe_defaults() -> Settings {
+pub(crate) fn safe_defaults() -> Settings {
     Settings {
         rename_convert: false,
         auto_convert_folders: false,
         folder_badges: false,
         watch_folders: Vec::new(),
         context_menu: false,
+        wheel: false,
         auto_update: false,
         ..Settings::default()
     }
@@ -184,6 +216,20 @@ fn save_at(p: &std::path::Path, change: impl FnOnce(&mut Settings)) -> Result<()
 const READ_TRIES: u32 = 5;
 const READ_RETRY_WAIT: std::time::Duration = std::time::Duration::from_millis(60);
 
+/// Reads the file, trying again while another program holds it.
+fn read_patiently(read: impl Fn() -> std::io::Result<Vec<u8>>) -> std::io::Result<Vec<u8>> {
+    let mut attempt = 1;
+    loop {
+        match read() {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound && attempt < READ_TRIES => {
+                attempt += 1;
+                std::thread::sleep(READ_RETRY_WAIT);
+            }
+            other => return other,
+        }
+    }
+}
+
 fn save_with(
     p: &std::path::Path,
     read: impl Fn() -> std::io::Result<Vec<u8>>,
@@ -194,24 +240,15 @@ fn save_with(
     // Only a missing file starts from defaults. A file that is there but
     // cannot be read must never be replaced by defaults: that would wipe
     // every other setting (and all auto-convert folders).
-    let mut attempt = 1;
-    let mut s = loop {
-        match read() {
-            Ok(bytes) => {
-                break serde_json::from_slice(&bytes).map_err(|e| {
-                    format!("The settings file is invalid, so nothing was changed. Check the file and try again. ({e})")
-                })?;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => break Settings::default(),
-            Err(_) if attempt < READ_TRIES => {
-                attempt += 1;
-                std::thread::sleep(READ_RETRY_WAIT);
-            }
-            Err(e) => {
-                return Err(format!(
-                    "The settings file could not be read, so nothing was changed. Try again in a moment. ({e})"
-                ));
-            }
+    let mut s = match read_patiently(read) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
+            format!("The settings file is invalid, so nothing was changed. Check the file and try again. ({e})")
+        })?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+        Err(e) => {
+            return Err(format!(
+                "The settings file could not be read, so nothing was changed. Try again in a moment. ({e})"
+            ));
         }
     };
     change(&mut s);
@@ -244,6 +281,7 @@ mod tests {
                 && !damaged.folder_badges
                 && damaged.watch_folders.is_empty()
                 && !damaged.context_menu
+                && !damaged.wheel
                 && !damaged.auto_update
                 && !damaged.keep_original
         );
@@ -337,6 +375,26 @@ mod tests {
         let saved = from_read(std::fs::read(&file));
         assert!(!saved.auto_update);
         assert_eq!(saved.watch_folders.len(), 1);
+    }
+
+    /// Lists read at start are written back later: an unreadable file must
+    /// not look like one without folders.
+    #[test]
+    fn an_unreadable_file_is_told_apart_from_a_missing_one() {
+        let error = |kind| Err(std::io::Error::from(kind));
+        assert!(saved(error(std::io::ErrorKind::PermissionDenied)).is_none());
+        assert!(saved(Ok(b"{ not json".to_vec())).is_none());
+        assert!(saved(error(std::io::ErrorKind::NotFound)).is_some());
+        let n = std::sync::atomic::AtomicU32::new(0);
+        let held_for_a_moment = || {
+            if n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < 2 {
+                error(std::io::ErrorKind::PermissionDenied)
+            } else {
+                Ok(br#"{"watch_folders":[{"id":"mine"}]}"#.to_vec())
+            }
+        };
+        let settings = saved(read_patiently(held_for_a_moment)).unwrap();
+        assert_eq!(settings.watch_folders.len(), 1);
     }
 
     #[test]

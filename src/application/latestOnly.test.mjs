@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLatestOnly } from "./latestOnly.mjs";
+import { createLatestOnly, createSnapshotReplay } from "./latestOnly.mjs";
 
 function deferred() {
   let resolve;
@@ -46,4 +46,29 @@ test("cancel drops the answer in flight", async () => {
   pending.resolve("stale");
   await a;
   assert.deepEqual(applied, []);
+});
+
+test("a job that finishes while the snapshot is on its way ends up finished", () => {
+  const replay = createSnapshotReplay();
+  let jobs = [];
+  const apply = ({ id, status }) => { jobs = jobs.map((j) => (j.id === id ? { ...j, status } : j)); };
+  const receive = (event) => { replay.note(event); apply(event); };
+
+  replay.begin();
+  receive({ id: "a", status: "Completed" }); // no row for it yet
+  jobs = [{ id: "a", status: "Running" }]; // the older snapshot arrives
+  replay.end().forEach(apply);
+  assert.deepEqual(jobs, [{ id: "a", status: "Completed" }]);
+
+  receive({ id: "a", status: "Failed" }); // nothing is held between snapshots
+  assert.deepEqual(replay.end(), []);
+});
+
+test("a newer snapshot forgets the events from before it was asked for", () => {
+  const replay = createSnapshotReplay();
+  replay.begin();
+  replay.note("old");
+  replay.begin();
+  replay.note("new");
+  assert.deepEqual(replay.end(), ["new"]);
 });

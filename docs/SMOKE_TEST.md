@@ -6,6 +6,33 @@ A short check by hand on Windows, for changes the automated tests cannot reach: 
 
 Each step says what you should see. If something else happens, stop and note the step, what you did and what you saw.
 
+## Mixed output formats and image preview
+
+1. Drop ten disposable PNGs. Set WebP as the default, assign ICO to one row and JPG to three marked rows. Changing the default must preserve four overrides. Reset an override to rejoin the default. Search and mark all visible rows, then verify hidden files kept their targets.
+2. Switch to the PDF workspace and back. Check that the pending targets are intact. Change icon framing and size. Submit once. Check the codecs, icon bounds and original dimensions of the other nine images. Verify that originals are intact with recycling disabled.
+3. Click the image in Details. Navigate rapidly with the arrow keys. Zoom with the wheel, drag, double-click to fit and press Escape. Confirm focus returns to the preview. Try a missing image and a folder output. Neither may display a stale image from another row.
+
+## PDF tools and shell targets
+
+Use disposable files and check source hashes afterwards. Keep the main window hidden for the shell checks.
+
+1. On the desktop and in Explorer, point at an unselected file and press Alt+Q. Check the wheel's filename and destination. Repeat with a different file selected, a selected group member, an unselected third file, and empty list space with focus. Ambiguous hidden-extension names, shortcuts, folders and other apps must never convert a stale selection.
+2. From several images choose PDF directly for separate files. Pause on PDF and choose **1 PDF** for one document. Sort 10.png and 2.png by name, move one manually, and check page order and transparency. Repeat in the main PDF dialog. Try cancellation, duplicate output names and a large selection with consent declined.
+3. With the verified reader, drop a PDF onto the app or invoke the wheel over it. Export pages 1,3-5 to a new folder. Verify the four original numbers and open the result. Try all three formats. Correct a malformed range without reopening the wheel.
+4. Merge two documents, extract a range as one PDF, export searchable text, try an image-only scan and compact a document. Check that a non-smaller rewrite leaves no output. Reject incomplete and password-protected files. Without the reader, confirm that creating a PDF from images still works.
+
+## Conversion wheel (Windows)
+
+Use disposable local test files. Record the OS build, monitor scales and actual output paths.
+
+1. In Settings › Conversion wheel record a new key for each row, restart and check that both were kept. Occupy one key with another program: only that row reports a conflict and the other key still works. Turn the switch off here and in the tray and check that neither shortcut fires. In a text editor with the pointer over its own window, Alt+Q and Alt+V must still reach the editor.
+2. Open two Explorer tabs, each with a different image named `same.png`. Select one in each, activate the first tab and press Alt+Q. Convert to WebP. Repeat on the other tab. Compare the pixels and destination with that tab's source. Try switching tabs during capture, an empty selection and an unrelated window. A rejected capture must produce no job and must not read the clipboard.
+3. Repeat with a desktop selection, multiple images and a mixed unsupported selection. Move across WebP without stopping and check that no submenu opens. Pause over it without pressing, watch the progress line and verify the new center stays at the pointer. Move back toward the previous center and wait. The same menu should not immediately reopen. Hold on WebP and drag back, then release. Expect no job. Repeat and continue to JPG before releasing. Expect exactly one job per selected input. Try keyboard navigation, Escape, focus loss, reduced motion, a second monitor, a screen corner and normal Ctrl-drag copy.
+4. Copy a synthetic transparent image, open a folder in Explorer and press Alt+V. The output lands in that folder. Press Alt+V in Notepad or a browser with the image still copied: the program gets its own Alt+V and no wheel opens. Try PNG, JPG and WebP. Change the clipboard after capture and verify the first image is used. Cancel the directory picker, test an occupied destination and inspect temporary input cleanup after success, failure and cancellation. Test text, empty and locked clipboard cases. Check that the app never writes the clipboard.
+5. Check the main queue, result opening, and no replacement or recycling even with both main-window options on. Confirm that quitting and relaunching keeps the tray switch as it was.
+
+For Explorer issues, enable `ZC_DEBUG_RENAME=1` in a test session. Record the actual rename events and the decisions around Ctrl+Z with Keep original enabled, followed by an intentional conversion. For PNG to DDS measure Explorer responsiveness separately from encoding and the final swap wait. Use only synthetic paths in any shared logs.
+
 ## Queue
 
 1. Drop a PNG into the window, choose WebP, convert. The WebP appears next to the PNG, which stays.
@@ -50,8 +77,13 @@ Each step says what you should see. If something else happens, stop and note the
 ## Stopping and closing
 
 30. Turn rename-to-convert on, rename a large file, and quit from the tray at once. The app closes within a few seconds; the file is either converted or back under its old name, never missing. Also rename `d.png` to `d.webp+` and quit from the tray at once: the window does not stay open, and the file is `d.png` or `d.webp+`, never missing.
+    Then convert a long video from the queue and choose Quit. A question appears; **Keep converting** changes nothing, **Stop and close** closes the app, and no `ffmpeg.exe` is left in Task Manager.
 31. Start the app again. No `.zc-*` or `zero_tmp_*` folders are left next to the files you converted.
 
 ## Uninstall (installed builds only)
 
 32. Uninstall. The right-click menu is gone from Explorer, and the files you converted are still there.
+
+## What's New in 0.3.0
+
+On a fresh test profile, start in the tray. Open a wheel and convert a file without bringing up the main window. Open the idle main window. Check the single welcome dialog, play the local preview offline, and dismiss with Escape. Restart and check it stays closed. Open Settings → About, reopen What's New, and close it with Get started. Settings should stay open. The YouTube link should open only the ZeroSmith channel, and the Discord button only the ZeroSmith invite, in the default browser. Do not join as part of testing.

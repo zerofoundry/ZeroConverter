@@ -35,3 +35,6 @@ __pycache__/
 # Staged by scripts/release.mjs for the installer
 /src-tauri/cli/*.exe
 /licenses/THIRD_PARTY_LICENSES.txt
+
+# Staged by scripts/fetch-pdfium.mjs for the installer
+/src-tauri/pdfium/

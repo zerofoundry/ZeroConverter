@@ -11,12 +11,15 @@ pub mod execute;
 pub mod exif;
 pub mod formats;
 pub mod options;
+mod pdf;
 pub mod probe;
 pub mod svg;
 pub mod validate;
 
+pub use pdf::{images_to_pdf, validate_pdf_inputs};
+
 /// Image routes that are not raster format modules: SVG is rasterized at a
-/// target size, PDF is written as a single-page document, and video containers
+/// target size, PDF accepts one or more ordered raster pages, and video containers
 /// (`mp4`, `mkv`, `mov`, `webm`) accept animated or static GIF input through
 /// FFmpeg so `MP4 → GIF → MP4/WebM` round-trips cleanly.
 pub static SPECIAL_FORMATS: &[FormatDescriptor] = &[

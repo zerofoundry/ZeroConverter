@@ -1,8 +1,8 @@
 [package]
 name = "zeroconverter-cli"
-version = "0.2.5"
+version = "0.3.0"
 description = "ZeroConverter from the command line: JSON in, JSON lines out."
-authors = ["ZeroFoundry"]
+authors = ["ZeroSmith"]
 license = "MIT"
 publish = false
 edition = "2021"

@@ -151,9 +151,14 @@ export function installBrowserPreviewMock() {
   mockIPC((cmd, args) => {
     switch (cmd) {
       case "get_app_status":
-        return { engine: "zero-core", version: "0.1.1" };
+        return { engine: "zero-core", version: "0.3.0" };
       case "get_app_capabilities":
         return capabilities;
+      case "pdf_capabilities":
+        return { actions: ["images", "render", "merge", "extract", "text", "compact"],
+          image_extensions: ["jpg", "png"], render_formats: ["png", "jpg", "webp"], max_files: 200, confirm_bytes: 104857600 };
+      case "pdf_inspect":
+        return { bytes: 4096, page_count: (args as { pdf?: boolean })?.pdf ? 12 : null };
       case "get_queue_status":
         return idleSummary;
       case "list_jobs":
@@ -164,6 +169,18 @@ export function installBrowserPreviewMock() {
       }
       case "notification_prefs":
         return { enabled: true, sound: true, sound_id: "silver", volume: 80 };
+      case "wheel_status":
+      case "wheel_configure":
+        return { enabled: true, files: "Alt+Q", clipboard: "Alt+V", mouse: "middle", drag: "Space", files_ok: true, clipboard_ok: true,
+          ...(args as { shortcuts?: object } | undefined)?.shortcuts };
+      case "wheel_suspend":
+      case "wheel_region":
+      case "wheel_log":
+        return null;
+      // #/wheel in a browser: a PDF wheel, enough to see it in each theme.
+      case "wheel_source":
+        return { paths: ["C:\\Users\\artist\\Downloads\\report.pdf"], hit: null, clipboard: false,
+          anchor: [340, 340], drag: false, quiet: false, opened: 1 };
       case "rename_convert_status":
         return {
           enabled: true,
@@ -188,6 +205,10 @@ export function installBrowserPreviewMock() {
         return null;
       case "quick_job_info":
         return { name: "holiday-photo.png", source: "png", target: "webp", family: "image", large_bytes: null, max_size: null, options: optionsFor("image", "webp") };
+      case "plugin:store|get":
+        return [null, false];
+      case "plugin:window|is_visible":
+        return true;
       case "plugin:window|is_maximized":
         return false;
       // "Choose files" adds a sample video, which walks through the FFmpeg card.

@@ -39,7 +39,7 @@ pub(super) fn inspect_gif_animation(path: &Path) -> Result<bool, AppError> {
     }
 }
 
-pub(super) fn validate_static_gif(path: &Path) -> Result<(), AppError> {
+fn validate_static_gif(path: &Path) -> Result<(), AppError> {
     if inspect_gif_animation(path)? {
         return Err(AppError::Validate(
             "Animated GIF conversion is not supported yet for still images. Convert to MP4, WebM, MKV or MOV to keep animation, or provide a static GIF."
@@ -68,6 +68,85 @@ fn validate_static_png(path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Later WebP frames and TIFF pages are dropped by a still decoder, so such
+/// a file is refused like an animated GIF. A header that does not read is
+/// left to the decoder, which reports it.
+fn validate_single_picture(path: &Path, format: &str) -> Result<(), AppError> {
+    let Ok(file) = std::fs::File::open(path) else {
+        return Ok(());
+    };
+    let reader = std::io::BufReader::new(file);
+    let message = match format {
+        "webp" => image::codecs::webp::WebPDecoder::new(reader)
+            .is_ok_and(|d| d.has_animation())
+            .then_some("Animated WebP conversion is not supported: only the first frame would be kept. Provide a still WebP."),
+        "tiff" => tiff_has_more_pages(reader)
+            .unwrap_or(false)
+            .then_some("This TIFF has more than one page or image, and only the first would be kept. Save each page as its own file, then convert those."),
+        _ => None,
+    };
+    message.map_or(Ok(()), |m| Err(AppError::Validate(m.to_string())))
+}
+
+/// Whether a TIFF links a second full image after its first. Reduced-size
+/// copies (previews) and transparency masks do not count.
+fn tiff_has_more_pages(mut r: impl std::io::Read + std::io::Seek) -> std::io::Result<bool> {
+    use std::io::SeekFrom;
+    let mut head = [0u8; 16];
+    r.read_exact(&mut head[..8])?;
+    let le = &head[..2] == b"II";
+    let big = head[if le { 2 } else { 3 }] == 43;
+    if big {
+        r.read_exact(&mut head[8..])?;
+    }
+    let number = |b: &[u8]| {
+        let add = |n: u64, b: &u8| (n << 8) | u64::from(*b);
+        if le {
+            b.iter().rev().fold(0, add)
+        } else {
+            b.iter().fold(0, add)
+        }
+    };
+    // Classic: 2-byte count, 12-byte entries, 4-byte link. BigTIFF: 8, 20, 8.
+    let (count_len, entry_len, link_len) = if big { (8, 20, 8) } else { (2, 12, 4) };
+    let mut at = number(if big { &head[8..16] } else { &head[4..8] });
+    // The bound also ends a chain of links that loops.
+    for index in 0..64 {
+        if at == 0 {
+            return Ok(false);
+        }
+        r.seek(SeekFrom::Start(at))?;
+        let mut word = [0u8; 8];
+        r.read_exact(&mut word[..count_len])?;
+        let count = number(&word[..count_len]);
+        if count > 4096 {
+            return Ok(false);
+        }
+        let mut entries = vec![0u8; count as usize * entry_len];
+        r.read_exact(&mut entries)?;
+        // NewSubfileType: bit 0 is a reduced-size copy, bit 2 a mask.
+        let kind = entries
+            .chunks_exact(entry_len)
+            .find(|e| number(&e[..2]) == 254)
+            .map_or(0, |e| number(&e[entry_len - link_len..][..4]));
+        if index > 0 && kind & 0b101 == 0 {
+            return Ok(true);
+        }
+        r.read_exact(&mut word[..link_len])?;
+        at = number(&word[..link_len]);
+    }
+    Ok(false)
+}
+
+/// Refuses a source that holds more pictures than a still output keeps.
+pub(super) fn validate_static(path: &Path, format: &str) -> Result<(), AppError> {
+    match format {
+        "gif" => validate_static_gif(path),
+        "png" => validate_static_png(path),
+        _ => validate_single_picture(path, format),
+    }
+}
+
 const MAX_ICO_DIMENSION: u32 = 256;
 
 pub fn validate_image_conversion(
@@ -93,15 +172,10 @@ pub fn validate_image_conversion(
         }
     };
 
-    if _input_format.0 == "gif" {
-        if super::is_video_target(output_id) {
-            inspect_gif_animation(input_path)?;
-        } else {
-            validate_static_gif(input_path)?;
-        }
-    }
-    if _input_format.0 == "png" && !super::is_video_target(output_id) {
-        validate_static_png(input_path)?;
+    if !super::is_video_target(output_id) {
+        validate_static(input_path, &_input_format.0)?;
+    } else if _input_format.0 == "gif" {
+        inspect_gif_animation(input_path)?;
     }
 
     // The same rule `capabilities` advertises (`super::route_allowed`).
@@ -230,10 +304,13 @@ pub fn validate_image_conversion(
 
     // ICO output: enforce 256x256 max (same-format ICO → ICO is refused above)
     if output_id == "ico" {
-        let (final_w, final_h) = match compute_resize_target(dims.width, dims.height, &options) {
-            Some((w, h)) => (w, h),
-            None => (dims.width, dims.height),
+        let side = dims.width.min(dims.height);
+        let (w, h) = if options.ico_crop {
+            (side, side)
+        } else {
+            (dims.width, dims.height)
         };
+        let (final_w, final_h) = compute_resize_target(w, h, &options).unwrap_or((w, h));
 
         if final_w > MAX_ICO_DIMENSION || final_h > MAX_ICO_DIMENSION {
             return Err(AppError::IcoTooLarge {
@@ -242,13 +319,6 @@ pub fn validate_image_conversion(
                 max: MAX_ICO_DIMENSION,
             });
         }
-    }
-
-    // Reject SVG → SVG (SVG output is not supported)
-    if output_format == "svg" {
-        return Err(AppError::Validate(
-            "SVG output is not supported.".to_string(),
-        ));
     }
 
     Ok(())
@@ -906,6 +976,78 @@ mod tests {
     }
 
     /// Two frames, red then blue: every still target kept only the red one.
+    /// A second page after the first, linked the way TIFF writers do, with
+    /// `kind` as its NewSubfileType (tag 254).
+    fn two_page_tiff(dir: &Path, kind: u32) -> std::path::PathBuf {
+        let mut bytes = Vec::new();
+        image::RgbImage::new(4, 4)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Tiff,
+            )
+            .unwrap();
+        assert_eq!(&bytes[..4], b"II*\0");
+        let ifd = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+        let count = u16::from_le_bytes(bytes[ifd..ifd + 2].try_into().unwrap());
+        let link = ifd + 2 + usize::from(count) * 12;
+        let entries = bytes[ifd + 2..link].to_vec();
+        bytes.resize(bytes.len().next_multiple_of(2), 0);
+        let second = bytes.len() as u32;
+        bytes[link..link + 4].copy_from_slice(&second.to_le_bytes());
+        bytes.extend((count + 1).to_le_bytes());
+        bytes.extend([254, 0, 4, 0, 1, 0, 0, 0]);
+        bytes.extend(kind.to_le_bytes());
+        bytes.extend(entries);
+        bytes.extend([0; 4]);
+        let path = dir.join("scan.tiff");
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_multi_page_tiff_is_refused_but_a_preview_or_mask_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        for (kind, refused) in [(0, true), (2, true), (1, false), (4, false)] {
+            let path = two_page_tiff(dir.path(), kind);
+            for target in ["png", "pdf"] {
+                let output = dir.path().join("out").to_string_lossy().into_owned();
+                let request = make_request(path.to_str().unwrap(), &output, target, 80, false);
+                let result = validate_image_conversion(&request, &InputFormat("tiff".into()));
+                assert_eq!(result.is_err(), refused, "{kind} {target}: {result:?}");
+            }
+            let pdf = super::super::pdf::validate_pdf_inputs(&[path]);
+            assert_eq!(pdf.is_err(), refused, "{kind}: {pdf:?}");
+        }
+    }
+
+    #[test]
+    fn an_animated_webp_is_refused_and_a_still_one_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.webp");
+        image::RgbImage::new(4, 4).save(&path).unwrap();
+        assert!(validate_static(&path, "webp").is_ok());
+        let still = std::fs::read(&path).unwrap();
+        let frame = &still[12..]; // the VP8L chunk, header included
+        let size = [3, 0, 0, 3, 0, 0]; // 4 x 4, stored minus one
+        let mut body = b"WEBPVP8X\x0a\0\0\0\x02\0\0\0".to_vec();
+        body.extend(size);
+        body.extend(b"ANIM\x06\0\0\0\0\0\0\0\0\0");
+        for _ in 0..2 {
+            body.extend(b"ANMF");
+            body.extend((16 + frame.len() as u32).to_le_bytes());
+            body.extend([0; 6]);
+            body.extend(size);
+            body.extend([100, 0, 0, 0]);
+            body.extend(frame);
+        }
+        let mut file = b"RIFF".to_vec();
+        file.extend((body.len() as u32).to_le_bytes());
+        file.extend(body);
+        std::fs::write(&path, file).unwrap();
+        let error = validate_static(&path, "webp").unwrap_err().to_string();
+        assert!(error.contains("Animated WebP"), "{error}");
+    }
+
     #[test]
     fn validate_rejects_animated_png() {
         fn png(color: [u8; 3]) -> Vec<u8> {
@@ -993,6 +1135,7 @@ mod tests {
             let err = validate_image_conversion(&req, &input_format).unwrap_err();
             assert!(err.to_string().contains("Animated PNG"), "{target}: {err}");
         }
+        assert!(super::super::validate_pdf_inputs(&[file.path().to_owned()]).is_err());
         // A still PNG still passes.
         let still = make_real_png();
         let req = make_request(
@@ -1008,6 +1151,7 @@ mod tests {
     #[test]
     fn validate_rejects_animated_gif() {
         let input = make_animated_gif();
+        assert!(super::super::validate_pdf_inputs(&[input.path().to_owned()]).is_err());
         let req = make_request(
             input.path().to_str().unwrap(),
             "/tmp/output.png",

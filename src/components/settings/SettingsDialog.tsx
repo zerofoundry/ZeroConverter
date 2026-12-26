@@ -1,3 +1,5 @@
+import { NEWS_VERSION } from "../../application/useWhatsNew";
+import { WhatsNew } from "../WhatsNew";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LOCALES, type LanguagePreference } from "../../i18n/locales";
@@ -16,11 +18,14 @@ import { useRenameConvert } from "../../application/renameConvert";
 import { NOTIFICATION_SOUNDS, useNotificationPrefs } from "../../application/notifications";
 import { useAppUpdate } from "../../application/appUpdate";
 import { AutoConvertSection } from "./AutoConvertSection";
+import { WheelSettings } from "./WheelSettings";
+import { CircleDot } from "lucide-react";
 
-type SectionId = "general" | "autoConvert" | "video" | "appearance" | "notifications" | "about";
+type SectionId = "general" | "wheel" | "autoConvert" | "video" | "appearance" | "notifications" | "about";
 
 const SECTIONS: Array<{ id: SectionId; labelKey: string; icon: typeof Bell }> = [
   { id: "general", labelKey: "settings.general", icon: Settings2 },
+  { id: "wheel", labelKey: "native.wheel.title", icon: CircleDot },
   { id: "autoConvert", labelKey: "settings.autoConvertSection", icon: FolderSync },
   { id: "video", labelKey: "settings.videoSection", icon: Film },
   { id: "appearance", labelKey: "settings.appearance", icon: Palette },
@@ -119,6 +124,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, v
             className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-8 pb-8 pt-1.5"
           >
             {section === "general" && <GeneralSection />}
+            {section === "wheel" && <WheelSettings Row={Row} Switch={Switch} />}
             {section === "autoConvert" && (
               <AutoConvertSection
                 open={open}
@@ -130,7 +136,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ open, onClose, v
             {section === "video" && <VideoSection />}
             {section === "appearance" && <AppearanceSection />}
             {section === "notifications" && <NotificationsSection />}
-            {section === "about" && <AboutSection version={version} />}
+            {open && section === "about" && <AboutSection version={version} />}
           </div>
         </div>
       </div>
@@ -552,6 +558,7 @@ const NotificationsSection: React.FC = () => {
 const AboutSection: React.FC<{ version: string }> = ({ version }) => {
   const { t } = useTranslation();
   const update = useAppUpdate();
+  const [showNews, setShowNews] = useState(false);
   const checkLabel =
     update.check === "checking"
       ? t("settings.updateChecking")
@@ -569,6 +576,12 @@ const AboutSection: React.FC<{ version: string }> = ({ version }) => {
         <p className="text-[12px] text-text-tertiary">{t("settings.version", { version })}</p>
       </div>
     </div>
+    {version === NEWS_VERSION && (
+      <button type="button" className="zc-btn zc-btn-sm zc-btn-secondary mt-4" onClick={() => setShowNews(true)}>
+        {t("news.title")}
+      </button>
+    )}
+    {showNews && <WhatsNew onClose={() => setShowNews(false)} />}
     <p className="mt-6 max-w-[52ch] text-[13px] leading-relaxed text-text-secondary">
       {t("settings.aboutBody")}
     </p>

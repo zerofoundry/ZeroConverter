@@ -2,7 +2,7 @@
 
 /* Fonts are bundled locally (the app is offline). Inter and JetBrains Mono come
    from @fontsource-variable (imported in main.tsx); Space Grotesk is the
-   ZeroFoundry brand face (SIL OFL, see assets/fonts/SpaceGrotesk-OFL.txt). */
+   ZeroSmith brand face (SIL OFL, see assets/fonts/SpaceGrotesk-OFL.txt). */
 @font-face {
   font-family: "Space Grotesk";
   src: url("./assets/fonts/SpaceGrotesk-Variable.ttf") format("truetype");
@@ -10,7 +10,7 @@
   font-display: swap;
 }
 
-/* ═══ Graphite Steel — the ZeroFoundry design language ═══
+/* ═══ Graphite Steel — the ZeroSmith design language ═══
    Values are HSL triplets so components can add alpha: hsl(var(--x) / 0.5). */
 
 :root,
@@ -178,7 +178,7 @@
   --text-section: 214 8% 54%;
 }
 
-/* ═══ ZeroFoundry studio palettes. Anything not set here comes
+/* ═══ ZeroSmith studio palettes. Anything not set here comes
    from Graphite Steel above. ═══ */
 
 :root[data-theme="twilight"] {
@@ -364,6 +364,7 @@
   --color-text-tertiary: hsl(var(--text-tertiary));
   --color-text-section: hsl(var(--text-section, var(--text-tertiary)));
   --color-text-disabled: hsl(var(--text-disabled));
+  --color-text-on-accent: hsl(var(--text-on-accent));
   --color-on-accent: hsl(var(--text-on-accent));
 
   --color-accent: hsl(var(--accent));
@@ -517,7 +518,7 @@
   --rail-width: 240px;
   display: grid;
   grid-template-columns: var(--rail-width) 1fr minmax(280px, 312px);
-  grid-template-rows: 44px minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr) 64px;
   height: 100vh;
   width: 100vw;
   background-color: var(--color-app);
@@ -534,7 +535,7 @@
 /* Shell: the rail runs to the top edge and carries the brand; the
    top bar spans the queue and details; the edges are faint value steps. */
 .shell-left {
-  grid-area: 1 / 1 / 3 / 2;
+  grid-area: 1 / 1 / 4 / 2;
   z-index: 20;
   background: var(--color-rail);
   border-right: 1px solid var(--color-edge);
@@ -553,11 +554,121 @@
 }
 .shell-right,
 .shell-inspector {
-  grid-area: 2 / 3;
+  grid-area: 2 / 3 / 4 / 4;
   z-index: 30;
   background: var(--color-dock);
   border-left: 1px solid var(--color-edge);
 }
+
+.zc-workspaces {
+  grid-area: 3 / 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--color-titlebar);
+  border-top: 1px solid var(--color-separator);
+}
+.zc-workspaces button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  gap: 8px;
+  padding: 0 16px;
+  height: 38px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+.zc-workspaces button:hover {background: var(--color-hover)}
+.zc-workspaces button[aria-pressed=true] {background: var(--color-selected);color:var(--color-text-primary)}
+.zc-workspaces button[aria-pressed=true]::after {
+  content:"";
+  position:absolute;
+  bottom:0;
+  width:20px;
+  height:2px;
+  border-radius:4px;
+  background:var(--color-accent-strong);
+}
+.zc-target-button,.zc-frame {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  width:100%;
+  border-radius:6px;
+  padding:10px;
+  font-size:12px;
+  background:var(--color-surface-1);
+  border:1px solid var(--color-border-subtle);
+}
+.zc-frame {
+  flex-direction:column;
+  justify-content:center;
+  gap:7px;
+  font-size:11px;
+  overflow-wrap:anywhere;
+  min-height:64px;
+  padding:8px 3px;
+}
+.zc-frame img {width:36px;height:36px;border-radius:4px;background:var(--color-subtle)}
+.zc-frame:disabled {opacity:.4}
+.zc-target-button:hover,.zc-frame:not(:disabled):hover {background:var(--color-hover)}
+.zc-frame[aria-pressed=true] {background:var(--color-selected);border-color:var(--color-selected-border)}
+.zc-file-row {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-height:58px;
+  padding:9px 12px;
+  margin:1px 12px;
+  border-radius:7px;
+}
+.zc-file-row:hover {background:var(--color-hover)}
+.zc-file-row[data-active=true] {background:var(--color-selected)}
+.zc-field.zc-row-target {width:clamp(112px,13vw,165px);font-size:11px;flex:none}
+.zc-field.zc-row-target[data-custom=true] {border-color:var(--color-selected-border);font-weight:600}
+.zc-option-group {border-bottom:1px solid var(--color-separator);padding-bottom:10px}
+.zc-option-group summary {cursor:pointer}
+.zc-option-group[open] summary {color:var(--color-text-secondary)}
+@media(max-height:700px){
+  .zc-enlarge {max-height:125px}
+  .shell-inspector section {padding-block:10px}
+}
+.zc-enlarge {
+  position:relative;
+  display:grid;
+  width:100%;
+  aspect-ratio:1.6;
+  overflow:hidden;
+  border-radius:7px;
+  background:var(--color-subtle);
+  cursor:zoom-in;
+}
+.zc-enlarge img {position:absolute;inset:0}
+.zc-enlarge svg {
+  position:absolute;
+  inset-inline-end:8px;
+  bottom:8px;
+  background:var(--color-surface-1);
+  border-radius:5px;
+  width:26px;
+  height:26px;
+  padding:6px;
+}
+.zc-viewer {
+  margin:auto;
+  width:min(94vw,1600px);
+  height:91vh;
+  border-radius:10px;
+  border:1px solid var(--color-border-subtle);
+  color:var(--color-text-primary);
+  background:var(--color-surface-1);
+  overscroll-behavior:contain;
+}
+html[dir="rtl"] .zc-workspaces {direction:rtl}
 
 /* Rail header: one button folds the panel. */
 .zc-rail-logo {
@@ -602,7 +713,7 @@
   position: absolute;
   top: 50%;
   left: calc(50vw - var(--rail-width));
-  width: min(432px, calc(100vw - 2 * var(--rail-width) - 380px));
+  width: min(432px, calc(100vw - 2 * var(--rail-width) - 236px));
   transform: translate(-50%, -50%);
   transition: left 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -958,6 +1069,16 @@ html.zc-receipt-page body,
 html.zc-receipt-page #root {
   background: transparent !important;
   overflow: hidden;
+}
+.zc-wheel-loading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: hsl(var(--surface-2));
+  color: hsl(var(--text-primary));
+  padding: 10px 16px;
+  border-radius: 18px;
 }
 .zc-receipt {
   /* 2px gutter: the window is slightly larger than the card (see receipt.rs). */

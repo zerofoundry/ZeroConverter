@@ -90,6 +90,39 @@ fn decode(path: &Path) -> Result<DynamicImage, AppError> {
         .map_err(|e| AppError::Execute(format!("HDR decode failed: {e}")))
 }
 
+/// HDR holds linear light; PNG, JPG and the rest hold sRGB values. Without
+/// the curve a picture comes out much too dark.
+pub(crate) fn to_display(img: &mut DynamicImage) -> Result<(), AppError> {
+    use image::metadata::Cicp;
+    img.set_color_space(Cicp::SRGB_LINEAR)
+        .and_then(|_| img.apply_color_space(Cicp::SRGB, Default::default()))
+        .map_err(|e| AppError::Execute(format!("Cannot convert linear light to sRGB: {e}")))
+}
+
+/// `to_display` for callers that only have the file.
+pub(crate) fn to_display_if_hdr(path: &Path, img: &mut DynamicImage) -> Result<(), AppError> {
+    if super::sniff_file(path).is_some_and(|m| m.descriptor.id == "hdr") {
+        to_display(img)?;
+    }
+    Ok(())
+}
+
+/// The reverse: a picture with 8 or 16 bits per channel holds sRGB values.
+/// Float pixels (EXR, HDR) are linear already.
+fn to_linear(img: &DynamicImage) -> Result<DynamicImage, AppError> {
+    use image::metadata::Cicp;
+    let mut out = DynamicImage::ImageRgb32F(img.to_rgb32f());
+    if !matches!(
+        img,
+        DynamicImage::ImageRgb32F(_) | DynamicImage::ImageRgba32F(_)
+    ) {
+        out.set_color_space(Cicp::SRGB)
+            .and_then(|_| out.apply_color_space(Cicp::SRGB_LINEAR, Default::default()))
+            .map_err(|e| AppError::Execute(format!("Cannot convert sRGB to linear light: {e}")))?;
+    }
+    Ok(out)
+}
+
 fn encode(img: &DynamicImage, _options: &ImageOptions) -> Result<Vec<u8>, AppError> {
     let pixels = (img.width() as u64) * (img.height() as u64);
     if pixels == 0 || pixels > MAX_FLOAT_PIXELS {
@@ -97,7 +130,7 @@ fn encode(img: &DynamicImage, _options: &ImageOptions) -> Result<Vec<u8>, AppErr
     }
     let mut out = Cursor::new(Vec::new());
     // RGBE cannot preserve alpha; float RGB is preserved up to RGBE quantization.
-    DynamicImage::ImageRgb32F(img.to_rgb32f())
+    to_linear(img)?
         .write_to(&mut out, ImageFormat::Hdr)
         .map_err(|e| AppError::Execute(format!("HDR encode failed: {e}")))?;
     Ok(out.into_inner())

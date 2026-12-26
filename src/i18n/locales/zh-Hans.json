@@ -1,4 +1,84 @@
 {
+  "news": {
+    "title": "ZeroConverter 新功能",
+    "trailer": "预告片抢先看",
+    "youtube": "在 YouTube 观看完整预告片",
+    "wheel": "转换轮盘",
+    "wheelBody": "在文件上按住鼠标中键，移至目标格式后松开。",
+    "pdf": "PDF 工具",
+    "pdfBody": "合并 PDF、提取页面或将多张图片转为一个 PDF。",
+    "clipboard": "从剪贴板转换",
+    "clipboardBody": "复制图片后，在目标文件夹中按 Alt + V 即可保存。",
+    "discord": "加入 ZeroSmith 的 Discord",
+    "start": "开始使用"
+  },
+  "studio": {
+    "converter": "转换器",
+    "formats": "所有格式",
+    "fit": "适应",
+    "crop": "裁剪",
+    "iconPreview": "图标预览",
+    "prev": "上一张",
+    "next": "下一张",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "mark": "勾选 {{name}}",
+    "default": "默认",
+    "selectAll": "全选可见文件",
+    "assign": "指定格式",
+    "markHint": "勾选文件可单独指定格式",
+    "custom": "自定义目标 · {{total}}"
+  },
+  "wheel": {
+    "standard": "默认",
+    "high": "高质量",
+    "balanced": "均衡",
+    "small": "更小",
+    "jpg": "照片 · 无透明度",
+    "webp": "网页图像",
+    "avif": "压缩照片",
+    "pdf": "每张图片单独生成 PDF",
+    "png": "无损图像",
+    "dds": "游戏纹理",
+    "delay": "子菜单延迟",
+    "manual": "长按或右键",
+    "animation": "转盘动画",
+    "hints": "★ 根据源文件推荐格式",
+    "layout": "固定方向 · 选择已占用的格式将交换两个位置。",
+    "restore": "恢复默认",
+    "saveError": "无法保存设置。",
+    "hover": "悬停查看选项",
+    "back": "返回",
+    "more": "更多",
+    "hold": "长按查看选项",
+    "exact": "无损",
+    "clipboard": "剪贴板",
+    "enabled": "使用转换转盘",
+    "enabledHint": "在资源管理器或桌面的文件上，用下列任一方式打开。",
+    "filesKey": "指针所指的文件",
+    "clipboardKey": "剪贴板中的图片",
+    "press": "请按下按键",
+    "pressHint": "使用 Ctrl 或 Alt 加字母、数字或功能键。退格键关闭，Esc 取消。",
+    "mouse": "鼠标按键",
+    "mouseHint": "在文件上按下。按住并移向某个格式后松开，立即转换。",
+    "mouseMiddle": "中键（滚轮）",
+    "mouseBack": "后退侧键",
+    "mouseForward": "前进侧键",
+    "off": "关闭",
+    "dragKey": "拖动时按的键",
+    "dragHint": "拖动文件时按下此键，然后放到某个格式上。",
+    "filesHint": "指向一个文件并按下快捷键。",
+    "clipboardHint": "请先复制一张图片或截图。",
+    "dragPressHint": "按一个键：空格、字母、数字或 F1–F12。退格键关闭，Esc 取消。",
+    "fastJoke": "够大胆。这个速度下，你还没想好转盘就已打开子菜单。要是它开始读你的心思，调回 150 ms 就好。",
+    "size": "转盘大小",
+    "sizes": {
+      "85": "小",
+      "100": "标准",
+      "115": "大",
+      "130": "特大"
+    }
+  },
   "common": {
     "cancel": "取消",
     "download": "下载",
@@ -48,6 +128,9 @@
     "convertCount_other": "转换 {{count}} 个文件"
   },
   "option": {
+    "ico_crop": {
+      "label": "裁剪"
+    },
     "unset": "保持原样",
     "quality": {
       "label": "质量"
@@ -319,7 +402,7 @@
     "soundPick": "声音",
     "volume": "音量",
     "preview": "试听",
-    "version": "版本 {{version}} · 由 ZeroFoundry 开发",
+    "version": "版本 {{version}} · 由 ZeroSmith 开发",
     "aboutBody": "在这台电脑上用全部 CPU 核心转换图片、纹理、HDR 和音频。不会上传任何内容。",
     "aboutLicense": "以 MIT 许可证开源。MP3 编码使用 LAME，遵循 GNU LGPL；界面字体 Inter、JetBrains Mono 和 Space Grotesk 遵循 SIL Open Font License。它们的声明和许可证文本位于程序旁的 licenses 文件夹中。",
     "updatesTitle": "更新",
@@ -358,6 +441,19 @@
     "failedBody": "打开 ZeroConverter 查看出了什么问题，然后重试。"
   },
   "native": {
+    "wheel": {
+      "title": "转换转盘",
+      "conflict": "快捷键不可用，请选择其他按键。",
+      "noImage": "请复制图片后重试。",
+      "noSelection": "请将指针移到资源管理器或桌面上的本地文件上。",
+      "tooMany": "所选文件过多，转盘最多支持 512 个。请减少选择，或在 ZeroConverter 窗口中添加。",
+      "unavailable": "无法转换所选内容。"
+    },
+    "closing": {
+      "body": "仍有转换正在进行。如果现在关闭 ZeroConverter，转换将停止，结果不会保存。原始文件会保留。",
+      "stop": "停止并关闭",
+      "keep": "继续转换"
+    },
     "tray": {
       "open": "打开 ZeroConverter",
       "rename": "重命名时转换",
@@ -521,5 +617,30 @@
     "clear": "清空",
     "emptyTitle": "暂无活动记录",
     "emptyBody": "后台转换、监控文件夹事件和错误信息都会完整显示在这里，不会被截断。"
+  },
+  "pdfTools": {
+    "title": "PDF 工具",
+    "images": "图片转 PDF",
+    "render": "PDF 转图片",
+    "merge": "合并 PDF",
+    "extract": "提取页面",
+    "text": "提取文本",
+    "compact": "减小文件大小",
+    "unavailable": "PDF 阅读器不可用。仍可从图片创建 PDF。",
+    "sort": "按名称排序",
+    "count": "共 {{total}} 页",
+    "up": "上移 {{name}}",
+    "down": "下移 {{name}}",
+    "pages": "页码",
+    "all": "全部页面",
+    "one": "请选择一个 PDF 文件。",
+    "beside": "与第一个文件相同的文件夹",
+    "imagesHint": "最多可添加 200 张图片，可调整顺序。每张图片单独占一页。",
+    "renderHint": "将每个选中的页面分别保存为一张图片，存放在新文件夹中。",
+    "mergeHint": "请至少选择两个 PDF 文件。书签、链接、表单和签名可能会丢失。",
+    "extractHint": "将所选页面（例如 1,3-5）保存为一个 PDF 文件。书签、链接、表单和签名可能会丢失。",
+    "textHint": "仅提取文本层，不进行光学字符识别（OCR）。",
+    "compactHint": "不将页面转换为图片，仅在文件变小时保存副本。签名可能会失效。",
+    "outOfRange": "此 PDF 共 {{total}} 页。请选择此范围内的页面。"
   }
 }

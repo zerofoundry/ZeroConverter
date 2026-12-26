@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- **Conversion wheel.** Over a file in Explorer or on the desktop, press the **middle mouse button**, or press **Space** while dragging files, or press **Alt+Q**: a wheel of formats opens at the pointer. Hold the mouse button, move towards a format and let go to convert in one motion; a dragged file is dropped on a format. Each way can be turned off or moved to another button or key. Click a format, or drag towards it and let go. Pause on a format for its quality choices and pull back to return. If the file is part of a selection, the whole selection is converted. Originals always stay and nothing is overwritten. The wheel is kept ready in the background, so it appears almost at once. Pictures, sound and video each get their own wheel; MP3 offers bitrate choices, and a video format leads to Settings › Video when FFmpeg is not installed yet.
+- **Convert from the clipboard.** Copy an image or take a screenshot, open a folder in Explorer or click the desktop, press **Alt+V** and choose a format. The picture is saved in that folder. In other programs Alt+V stays theirs. The clipboard is not changed.
+- Settings › Conversion wheel turns the shortcuts on or off and changes the keys, the five fixed directions, the size of the wheel, the pause before a submenu opens (from 0 ms) and the animation. The wheel follows the app's appearance. Away from Explorer and the desktop, the keys still reach the program in front.
+- **PDF tools**, in their own workspace under the queue and in the wheel: PDF pages to PNG, JPG or WebP, several images to one PDF in the order you choose, merge PDFs, extract pages, extract text, and reduce the file size without turning pages into pictures. Click page numbers, or press and sweep across them, to choose pages. Everything runs on your PC. The installer now carries the PDFium library for reading.
+- Each file in the queue can have its own target format. Tick several files to change them together.
+- Click the preview to open a viewer with zoom and arrow keys.
+- **What's New** opens once after the update, with a short trailer clip. The full trailer on YouTube and the Discord invite open only when you click them. Settings › About shows it again.
+- Closing ZeroConverter or installing an update while files are converting now asks first, then stops the work cleanly.
+- ICO output has size, fit and crop choices. Pictures larger than 256 px are fitted instead of refused, and the icon size no longer affects other pictures in the same batch.
+
+### Changed
+
+- The maker of ZeroConverter is now called **ZeroSmith** (it was ZeroFoundry). It is the same person and the same app: your settings stay, and it updates in the folder where it is installed.
+
+### Fixed
+
+- Transparent PNG, WebP, AVIF and PSD pictures get a white background in JPG instead of a black one.
+- TIFF files with several pages and animated WebP files are refused with a clear message. Before, only the first page or frame was kept and the conversion was reported as complete.
+- Radiance HDR pictures no longer come out much too dark in PNG, JPG and other formats, and pictures saved as HDR no longer come out too bright.
+- Color profiles (Display P3, Adobe RGB) are kept in PNG, JPG, WebP and TIFF, so photos no longer look dull after conversion.
+- HDR AVIF photos are refused, like HDR HEIC photos, instead of being converted with wrong colors.
+- A recording too long for WAV (over 4 GiB) is refused instead of producing a file that stops early.
+- Images to PDF: rotated JPG photos keep their original quality, and HEIC and AVIF pages take far less space, so many more phone photos fit in one PDF.
+- Settings that another program holds for a moment at start are read again, and folders that could not be read are never replaced by an empty list.
+- A damaged file that crashes a format check now fails on its own instead of leaving the queue running for ever.
+- A file or PDF that converts in an instant no longer shows as waiting for up to 15 seconds, with Convert blocked.
+- Very large MP4 and MOV files (over 8 GB) can no longer be stopped as "stuck" while they are being finished.
+- The FFmpeg download points to a build that is still available.
+
 ## 0.2.5
 
 ### Added

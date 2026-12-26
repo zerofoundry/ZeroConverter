@@ -37,10 +37,17 @@ pub struct ImageOptions {
     /// WebP only: `lossless` (unset) or `lossy` (at `quality`).
     #[serde(default)]
     pub webp_mode: Option<String>,
+    /// Center a square on the oriented source before fitting an icon.
+    #[serde(default)]
+    pub ico_crop: bool,
     /// The source photo's EXIF (a TIFF block, orientation already reset),
     /// for encoders that can carry it. Set by `execute`, never by a request.
     #[serde(skip)]
     pub exif: Option<Vec<u8>>,
+    /// The source's RGB colour profile, for encoders that can carry it. Set
+    /// by `execute`, never by a request.
+    #[serde(skip)]
+    pub icc: Option<Vec<u8>>,
 }
 
 impl ImageOptions {
@@ -62,7 +69,9 @@ impl Default for ImageOptions {
             dds_format: None,
             dds_mipmaps: false,
             webp_mode: None,
+            ico_crop: false,
             exif: None,
+            icc: None,
         }
     }
 }
@@ -159,6 +168,17 @@ pub static DDS_FORMAT: OptionSpec = OptionSpec {
     unit: None,
     scope: Scope::Format,
     quick: true,
+    show_when: None,
+    note: None,
+};
+
+pub static ICO_CROP: OptionSpec = OptionSpec {
+    key: "ico_crop",
+    control: Control::Toggle,
+    default: OptionValue::Bool(false),
+    unit: None,
+    scope: Scope::Format,
+    quick: false,
     show_when: None,
     note: None,
 };

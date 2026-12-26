@@ -20,3 +20,26 @@ export function createLatestOnly() {
     },
   };
 }
+
+/**
+ * Keeps the events that arrive while a snapshot is on its way, so they can be
+ * applied again on top of it: the snapshot may be older than they are.
+ */
+export function createSnapshotReplay() {
+  let held = null;
+  return {
+    /** A snapshot is asked for. Events from before it are part of it. */
+    begin: () => {
+      held = [];
+    },
+    note: (event) => {
+      held?.push(event);
+    },
+    /** The snapshot is here: the events to apply again, oldest first. */
+    end: () => {
+      const events = held ?? [];
+      held = null;
+      return events;
+    },
+  };
+}

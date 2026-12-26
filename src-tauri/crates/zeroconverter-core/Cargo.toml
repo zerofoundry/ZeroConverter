@@ -1,8 +1,8 @@
 [package]
 name = "zeroconverter-core"
-version = "0.2.5"
+version = "0.3.0"
 description = "ZeroConverter's conversion engine: formats, validation, jobs. No UI, no Tauri."
-authors = ["ZeroFoundry"]
+authors = ["ZeroSmith"]
 license = "MIT"
 publish = false
 edition = "2021"
@@ -61,6 +61,10 @@ rubato = "0.16"
 # behind the `ffmpeg-download` feature).
 ureq = { version = "3", default-features = false, features = ["native-tls"], optional = true }
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+# ISC. Load only the pinned PDFium runtime when document tools are requested.
+libloading = "=0.7.4"
 
 [dev-dependencies]
 avif-serialize = "=0.8.8"

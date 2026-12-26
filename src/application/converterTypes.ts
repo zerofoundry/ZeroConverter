@@ -1,4 +1,3 @@
-export type ResizeMode = "none" | "max_width" | "max_height" | "fit_box";
 
 /** null leaves the choice to the engine (keep the source's sample rate, ...). */
 export type OptionValue = number | string | boolean | null;
@@ -124,6 +123,7 @@ export interface JobRequestSnapshot {
 }
 
 export interface JobStatusDto {
+  output_is_folder: boolean;
   id: string;
   status: string;
   request: JobRequestSnapshot;

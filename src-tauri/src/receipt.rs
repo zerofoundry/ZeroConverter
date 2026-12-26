@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 
 const LABEL: &str = "receipt";
-/// Card width and height bounds in logical pixels (ZeroFoundry standard: 390 × 158).
+/// Card width and height bounds in logical pixels (ZeroSmith standard: 390 × 158).
 const WIDTH: f64 = 390.0;
 const DEFAULT_HEIGHT: f64 = 158.0;
 const MIN_HEIGHT: f64 = 158.0;
@@ -33,7 +33,7 @@ const QUEUE_LIMIT: usize = 4;
 /// Maximum number of recent notifications kept in the in-memory Activity Log.
 pub const MAX_ACTIVITY_ENTRIES: usize = 200;
 
-/// The ZeroFoundry notification sounds.
+/// The ZeroSmith notification sounds.
 pub const SOUNDS: &[(&str, &[u8])] = &[
     (
         "silver",

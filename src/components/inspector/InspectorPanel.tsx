@@ -1,16 +1,19 @@
 import React from "react";
 import { JobStatusDto, AppCapabilitiesDto } from "../../application/converterTypes";
 import { PendingFile } from "../../application/converterStore";
-import { ExternalLink, FolderOpen } from "lucide-react";
+import { PreviewPanel } from "./PreviewPanel";
+import type { ViewerImage } from "./ImageViewer";
+import type { Facts } from "./panelModel";
 import { useTranslation } from "react-i18next";
-import { FileTypeIcon } from "../common/FileTypeIcon";
-import { useThumbnail } from "../../application/thumbnailService";
+
 import { findFormatByExtension } from "../../application/formatCatalog.mjs";
 import { optionSpecsFor } from "../../application/outputOptions.mjs";
 import { failureKeys } from "../../application/failureText.mjs";
 import { optionLabel, valueLabel } from "../options/OptionFields";
 
 interface InspectorPanelProps {
+  images: ViewerImage[];
+  icon?: { size: number; crop: boolean };
   selectedJob?: JobStatusDto;
   selectedPendingFile?: PendingFile;
   isProcessing: boolean;
@@ -33,22 +36,9 @@ const formatBytes = (bytes: number): string => {
   return `${bytes} B`;
 };
 
-/** A titled group of facts. Groups are separated by a hairline, not boxed. */
-const Section: React.FC<{ label: string; tone?: 'default' | 'danger'; children: React.ReactNode }> = ({ label, tone = 'default', children }) => (
-  <section className="space-y-1.5 border-t border-separator px-4 py-3.5">
-    <h3 className={`zc-label mb-2 ${tone === 'danger' ? '!text-danger' : ''}`}>{label}</h3>
-    {children}
-  </section>
-);
-
-const MetaRow: React.FC<{ label: string; value: React.ReactNode; tone?: string }> = ({ label, value, tone }) => (
-  <div className="zc-meta">
-    <span>{label}</span>
-    <span className={tone}>{value}</span>
-  </div>
-);
-
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
+  images,
+  icon,
   selectedJob,
   selectedPendingFile,
   isProcessing,
@@ -74,26 +64,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     setOpenFileError(null);
   }, [selectedJob?.id]);
 
-  // Preview is attempted only for readable image descriptors returned by Core.
-  const previewPath = React.useMemo(() => {
-    const imageFamily = capabilities.families.find(f => f.family === "image");
-    const readableOutput = imageFamily?.descriptors.some(d =>
-      d.id === selectedJob?.request.output_format && d.can_read && d.can_write
-    );
-    if (selectedJob?.status === "Completed" && selectedJob.result?.output_path && readableOutput) {
-      return selectedJob.result.output_path;
-    }
-    if (selectedPendingFile?.kind === "image") return selectedPendingFile.path;
-    return undefined;
-  }, [selectedJob, selectedPendingFile, capabilities]);
-
-  const thumbnail = useThumbnail(previewPath);
+  const previewPath =
+    selectedPendingFile?.kind === "image"
+      ? selectedPendingFile.path
+      : (images.find((item) => item.path === selectedJob?.result?.output_path)?.path ??
+        images.find((item) => item.path === selectedJob?.request.input_path)?.path);
 
   // Derive input extension from job request path
   const jobInputExtension = React.useMemo(() => {
     if (!selectedJob) return null;
-    const name = selectedJob.request.input_path.split(/[\\/]/).pop() || '';
-    const dotIdx = name.lastIndexOf('.');
+    const name = selectedJob.request.input_path.split(/[\\/]/).pop() || "";
+    const dotIdx = name.lastIndexOf(".");
     return dotIdx >= 0 ? name.substring(dotIdx + 1).toUpperCase() : null;
   }, [selectedJob]);
 
@@ -103,9 +84,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const usedOptions = React.useMemo(() => {
     if (!selectedJob) return [];
     const request = selectedJob.request;
-    const family = jobInputExtension
-      ? findFormatByExtension(capabilities, jobInputExtension)?.family
-      : undefined;
+    const family = jobInputExtension ? findFormatByExtension(capabilities, jobInputExtension)?.family : undefined;
     if (!family) return [];
     const specs = optionSpecsFor(capabilities, family, request.output_format);
     return specs
@@ -121,16 +100,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const fileName = selectedJob?.request.input_path.split(/[\\/]/).pop() || selectedPendingFile?.name;
   const inputSize = selectedPendingFile?.sizeBytes || selectedJob?.result?.input_integrity?.byte_size || 0;
   const outputSize = selectedJob?.result?.output_integrity?.byte_size ?? 0;
-  const outputPath = selectedJob?.status === 'Completed' ? selectedJob.result?.output_path : null;
+  const outputPath = selectedJob?.status === "Completed" ? selectedJob.result?.output_path : null;
   const jobTone =
-    selectedJob?.status === 'Completed' ? '!text-success'
-    : selectedJob?.status === 'Failed' ? '!text-danger'
-    : selectedJob?.status === 'Cancelled' ? '!text-text-tertiary'
-    : undefined;
+    selectedJob?.status === "Completed"
+      ? "!text-success"
+      : selectedJob?.status === "Failed"
+        ? "!text-danger"
+        : selectedJob?.status === "Cancelled"
+          ? "!text-text-tertiary"
+          : undefined;
   const probeTone =
-    selectedPendingFile?.probeStatus === 'Recognized' ? '!text-success'
-    : selectedPendingFile?.probeStatus === 'Failed' ? '!text-danger'
-    : '!text-text-tertiary';
+    selectedPendingFile?.probeStatus === "Recognized"
+      ? "!text-success"
+      : selectedPendingFile?.probeStatus === "Failed"
+        ? "!text-danger"
+        : "!text-text-tertiary";
 
   const openFile = () => {
     if (!selectedJob || !onOpenFile) return;
@@ -139,12 +123,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       const result = onOpenFile(selectedJob.id);
       if (result instanceof Promise) {
         result.catch((err) => {
-          console.error('Open file failed:', err);
+          console.error("Open file failed:", err);
           setOpenFileError(t("error.openFailed"));
         });
       }
     } catch (err) {
-      console.error('Open file failed:', err);
+      console.error("Open file failed:", err);
       setOpenFileError(t("error.openFailed"));
     }
   };
@@ -155,167 +139,151 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     if (result instanceof Promise) result.catch(console.error);
   };
 
+  const f = selectedPendingFile;
+  const j = selectedJob;
+  const fail = j?.failure;
+  const source: Facts = {
+    id: "facts",
+    title: t("inspector.source"),
+    rows: [{ label: t("inspector.format"), value: (jobInputExtension || f?.extension || "—").toUpperCase() }],
+  };
+  if (inputSize) source.rows.push({ label: t("inspector.size"), value: formatBytes(inputSize) });
+  if (f)
+    source.rows.push({
+      label: t("inspector.status"),
+      tone: probeTone,
+      value: t(
+        f.probeStatus === "Recognized"
+          ? "status.Recognized"
+          : f.probeStatus === "Provisional"
+            ? "status.Provisional"
+            : "status.cantBeRead",
+      ),
+    });
+  if (f?.kind === "audio")
+    source.rows.push(
+      {
+        label: t("inspector.duration"),
+        value: f.durationSeconds
+          ? Math.floor(f.durationSeconds / 60) +
+            ":" +
+            Math.floor(f.durationSeconds % 60)
+              .toString()
+              .padStart(2, "0")
+          : t("common.unknown"),
+      },
+      {
+        label: t("inspector.sampleRate"),
+        value: f.sampleRate ? f.sampleRate / 1000 + " kHz" : t("common.unknown"),
+      },
+      {
+        label: t("inspector.channels"),
+        value:
+          f.channels === 1
+            ? t("inspector.mono")
+            : f.channels === 2
+              ? t("inspector.stereo")
+              : f.channels
+                ? t("inspector.channelsCount", { count: f.channels })
+                : t("common.unknown"),
+      },
+    );
   return (
-    <aside className="shell-inspector flex h-full select-none flex-col overflow-hidden">
-      <div className="flex h-11 shrink-0 items-center px-4">
-        <h2 className="type-panel-header text-text-primary">{t("inspector.title")}</h2>
-      </div>
-
-      <div className="flex-1 overflow-y-auto">
-        {isSelected ? (
-          <div className="flex flex-col">
-            <div className="px-4 pb-4">
-              <div className="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-card bg-subtle">
-                {previewPath && thumbnail === undefined ? (
-                  <div className="h-full w-full animate-pulse bg-surface-2" />
-                ) : thumbnail ? (
-                  <img src={thumbnail} className="h-full w-full object-contain" alt={t("inspector.preview")} />
-                ) : (
-                  <FileTypeIcon
-                    kind={(selectedJob?.status === 'Completed'
-                      ? capabilities.families.find(f => f.descriptors.some(d => d.id === selectedJob.request.output_format))?.family ?? 'unknown'
-                      : selectedPendingFile?.kind || 'unknown') as any}
-                    className="h-10 w-10 opacity-30"
-                  />
-                )}
-              </div>
-              <p className="mt-3 break-all text-[13px] font-medium leading-snug text-text-primary">{fileName}</p>
-            </div>
-
-            <Section label={t("inspector.source")}>
-              <MetaRow label={t("inspector.format")} value={(jobInputExtension || selectedPendingFile?.extension || '—').toUpperCase()} />
-              {inputSize > 0 && <MetaRow label={t("inspector.size")} value={formatBytes(inputSize)} />}
-              {selectedPendingFile && (
-                <MetaRow
-                  label={t("inspector.status")}
-                  tone={probeTone}
-                  value={
-                    selectedPendingFile.probeStatus === "Recognized" ? t("status.Recognized")
-                    : selectedPendingFile.probeStatus === "Provisional" ? t("status.Provisional")
-                    : t("status.cantBeRead")
-                  }
-                />
-              )}
-              {selectedPendingFile?.kind === 'audio' && (
-                <>
-                  <MetaRow
-                    label={t("inspector.duration")}
-                    value={
-                      selectedPendingFile.durationSeconds
-                        ? `${Math.floor(selectedPendingFile.durationSeconds / 60)}:${Math.floor(selectedPendingFile.durationSeconds % 60).toString().padStart(2, '0')}`
-                        : t("common.unknown")
-                    }
-                  />
-                  <MetaRow label={t("inspector.sampleRate")} value={selectedPendingFile.sampleRate ? `${selectedPendingFile.sampleRate / 1000} kHz` : t("common.unknown")} />
-                  <MetaRow
-                    label={t("inspector.channels")}
-                    value={
-                      selectedPendingFile.channels === 1 ? t("inspector.mono")
-                      : selectedPendingFile.channels === 2 ? t("inspector.stereo")
-                      : selectedPendingFile.channels ? t("inspector.channelsCount", { count: selectedPendingFile.channels }) : t("common.unknown")
-                    }
-                  />
-                </>
-              )}
-            </Section>
-
-            {selectedJob && (
-              <Section label={t("inspector.settingsUsed")}>
-                <MetaRow label={t("inspector.format")} value={selectedJob.request.output_format.toUpperCase()} />
-                {usedOptions.map((option) => (
-                  <MetaRow key={option.key} label={option.label} value={option.value} />
-                ))}
-                <MetaRow label={t("inspector.overwrite")} value={selectedJob.request.overwrite ? t("common.yes") : t("common.no")} />
-                <MetaRow label={t("inspector.recycleOriginal")} value={selectedJob.request.recycle_original ? t("common.yes") : t("common.no")} />
-              </Section>
-            )}
-
-            {selectedJob && (
-              <Section label={t("inspector.result")}>
-                <MetaRow label={t("inspector.status")} tone={jobTone} value={t(`status.${selectedJob.status}`, { defaultValue: selectedJob.status })} />
-                {outputSize > 0 && <MetaRow label={t("inspector.size")} value={formatBytes(outputSize)} />}
-
-                {outputPath && (
-                  <div className="space-y-2 pt-1.5">
-                    <p className="break-all font-mono text-[11px] leading-relaxed text-text-tertiary">{outputPath}</p>
-                    <div className="flex gap-2">
-                      {onOpenFile && (
-                        <button type="button" onClick={openFile} className="zc-btn zc-btn-secondary flex-1" aria-label={t("inspector.openLabel")}>
-                          <ExternalLink size={13} strokeWidth={1.75} aria-hidden="true" />
-                          {t("inspector.open")}
-                        </button>
-                      )}
-                      <button type="button" onClick={reveal} className="zc-btn zc-btn-secondary flex-1" title={t("inspector.showInExplorer")}>
-                        <FolderOpen size={13} strokeWidth={1.75} aria-hidden="true" />
-                        {t("inspector.showInFolder")}
-                      </button>
-                    </div>
-                    {openFileError && <p className="text-[12px] leading-relaxed text-danger">{openFileError}</p>}
-                  </div>
-                )}
-
-                {selectedJob.status === 'Failed' && !selectedJob.result?.output_path && (
-                  <p className="pt-1 text-[12px] leading-relaxed text-text-tertiary">
-                    {t("inspector.noFileWritten")}
-                  </p>
-                )}
-              </Section>
-            )}
-
-            {selectedJob?.failure && (
-              <Section label={t("inspector.wentWrong")} tone="danger">
-                <MetaRow label={t("inspector.step")} value={failureLabels.stage ? t(failureLabels.stage) : selectedJob.failure.stage} />
-                <MetaRow label={t("inspector.kind")} value={failureLabels.kind ? t(failureLabels.kind) : selectedJob.failure.kind} />
-                {failureLabels.advice && (
-                  <p className="mt-2 text-[12px] leading-relaxed text-text-primary">{t(failureLabels.advice)}</p>
-                )}
-                {/* The engine's own words, as it reported them (English). */}
-                <p className="mt-2 whitespace-pre-wrap break-words rounded-control bg-subtle p-2.5 font-mono text-[11px] leading-relaxed text-text-secondary select-text">
-                  {selectedJob.failure.message}
-                </p>
-              </Section>
-            )}
-          </div>
-        ) : (
-          <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-1 p-8 text-center">
-            <p className="text-[13px] text-text-secondary">
-              {pendingCount > 0 ? t("inspector.selectToSee") : t("inspector.none")}
-            </p>
-            {pendingCount > 0 && (
-              <p className="text-[12px] tabular-nums text-text-tertiary">
-                {t("inspector.summary", { files: t("common.fileCount", { count: pendingCount }), target: targetSummary || format.toUpperCase() })}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Output folder */}
-      <div className="shrink-0 space-y-2 border-t border-separator p-4">
-        <h3 className="zc-label">{t("inspector.saveTo")}</h3>
-        <div className="flex items-center gap-2">
-          <span
-            className="min-w-0 flex-1 truncate text-[12px] text-text-secondary"
-            title={outputDirectory ?? t("inspector.nextToSourceTitle")}
-          >
-            {outputDirectory ? outputDirectory.split(/[\\/]/).slice(-2).join("/") : t("inspector.nextToSource")}
-          </span>
-          {outputDirectory && (
-            <button
-              type="button"
-              onClick={clearOutputDirectory}
-              disabled={isProcessing}
-              className="zc-btn zc-btn-sm zc-btn-ghost"
-              title={t("inspector.resetTitle")}
-            >
-              {t("inspector.reset")}
-            </button>
-          )}
-          <button type="button" onClick={selectOutputDirectory} disabled={isProcessing} className="zc-btn zc-btn-sm zc-btn-secondary">
-            {t("inspector.change")}
-          </button>
-        </div>
-      </div>
-    </aside>
+    <PreviewPanel
+      images={images}
+      name={fileName}
+      path={previewPath}
+      kind={f?.kind ?? "unknown"}
+      icon={f && format === "ico" ? icon : undefined}
+      model={{
+        identity: j?.id ?? f?.id ?? "empty",
+        source: isSelected ? source : undefined,
+        empty: !isSelected
+          ? {
+              id: "message",
+              title: t(pendingCount ? "inspector.selectToSee" : "inspector.none"),
+              hint: pendingCount
+                ? t("inspector.summary", {
+                    files: t("common.fileCount", { count: pendingCount }),
+                    target: targetSummary || format.toUpperCase(),
+                  })
+                : undefined,
+            }
+          : undefined,
+        settings: j
+          ? {
+              id: "facts",
+              title: t("inspector.settingsUsed"),
+              rows: [
+                { label: t("inspector.format"), value: j.request.output_format.toUpperCase() },
+                ...usedOptions,
+                { label: t("inspector.overwrite"), value: t(j.request.overwrite ? "common.yes" : "common.no") },
+                {
+                  label: t("inspector.recycleOriginal"),
+                  value: t(j.request.recycle_original ? "common.yes" : "common.no"),
+                },
+              ],
+            }
+          : undefined,
+        outcome: j
+          ? {
+              id: "facts",
+              title: t("inspector.result"),
+              rows: [
+                {
+                  label: t("inspector.status"),
+                  tone: jobTone,
+                  value: t(`status.${j.status}`, { defaultValue: j.status }),
+                },
+                ...(outputSize ? [{ label: t("inspector.size"), value: formatBytes(outputSize) }] : []),
+              ],
+              message: fail && !outputPath ? t("inspector.noFileWritten") : undefined,
+            }
+          : f && format
+            ? {
+                id: "facts",
+                title: t("inspector.result"),
+                rows: [{ label: t("inspector.format"), value: format.toUpperCase() }],
+              }
+            : undefined,
+        actions: outputPath
+          ? {
+              id: "result",
+              path: outputPath,
+              open: onOpenFile ? t("inspector.open") : undefined,
+              reveal: t("inspector.showInFolder"),
+              error: openFileError,
+            }
+          : undefined,
+        warning: fail
+          ? {
+              id: "facts",
+              title: t("inspector.wentWrong"),
+              danger: true,
+              rows: [
+                { label: t("inspector.step"), value: failureLabels.stage ? t(failureLabels.stage) : fail.stage },
+                { label: t("inspector.kind"), value: failureLabels.kind ? t(failureLabels.kind) : fail.kind },
+              ],
+              message: failureLabels.advice ? t(failureLabels.advice) : undefined,
+              detail: fail.message,
+            }
+          : undefined,
+        folder: {
+          id: "folder",
+          title: t("inspector.saveTo"),
+          path: outputDirectory ? outputDirectory.split(/[\\/]/).slice(-2).join("/") : t("inspector.nextToSource"),
+          full: outputDirectory ?? t("inspector.nextToSourceTitle"),
+          change: t("inspector.change"),
+          reset: outputDirectory ? t("inspector.reset") : undefined,
+          disabled: isProcessing,
+        },
+      }}
+      onIntent={(intent) => {
+        if (intent === "open") openFile();
+        if (intent === "reveal") reveal();
+        if (intent === "chooseFolder") selectOutputDirectory();
+        if (intent === "resetFolder") clearOutputDirectory();
+      }}
+    />
   );
 };

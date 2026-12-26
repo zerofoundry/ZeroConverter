@@ -12,6 +12,8 @@ As a kid I renamed a video to `.mp3` and waited for it to become a song. ZeroCon
 - **Rename to convert:** `photo.png` → `photo.webp`, `texture.png` → `texture.dds`, `song.wav` → `song.mp3`.
 - **Whole folders:** rename a folder to `Album.jpg` and every file inside is converted. The folder keeps its name.
 - **Auto-convert folders:** rename a folder to `Inbox.webp!` (or add one in Settings › Auto-convert) and every compatible file copied, moved or saved into it converts automatically.
+- **Conversion wheel:** over a file in Explorer or on the desktop, click the middle mouse button (or press `Alt+Q`, or press Space while dragging) and pick a format. `Alt+V` in a folder or on the desktop does the same for an image on the clipboard.
+- **PDF tools:** pages to images, images to one PDF, merge, extract pages or text, reduce the size.
 - **Little extras in the name:** `photo.jpg@1080` resizes, `photo.webp&` keeps the original (or sends it to the Recycle Bin when **Keep the original file** is on in Settings), `photo.webp+` asks for quality first.
 - **An app window too:** drop in a pile of files, pick a format, watch the queue.
 - **Private:** no account, no uploads, no telemetry.
@@ -26,6 +28,8 @@ As a kid I renamed a video to `.mp3` and waited for it to become a song. ZeroCon
 ## Download
 
 Get the Windows installer from [Releases](https://github.com/ZeroFoundry/ZeroConverter/releases). It installs for the current user, no admin rights needed. Windows 10 or 11 (x64) with WebView2, which Windows 11 already has.
+
+The conversion wheel, `Alt+V` and the PDF tools come with 0.3.0, which is not released yet. The current download is 0.2.5.
 
 Once a day it looks on GitHub for a new version and tells you if there is one. Nothing is downloaded until you choose **Download and restart** in Settings › About, where you can also turn the check off.
 
@@ -55,7 +59,21 @@ The interface comes in 12 languages: English, Türkçe, Deutsch, Español, Fran�
 | **Audio** | WAV, MP3, FLAC, OGG Vorbis, AIFF, Opus; M4A and AAC (written with FFmpeg) | | |
 | **Video** (FFmpeg) | MP4, MKV, MOV, WebM | AVI | GIF; audio out as WAV, MP3, FLAC, OGG, AIFF, Opus, M4A, AAC |
 
-Known limits: Windows only; animated GIF converts to video containers (still-image targets take static GIFs); EXR/HDR written to 8/16-bit formats is clamped to 0–1 (no tone mapping); multi-layer PSD is read as its flattened composite (transparent only when the file marks its extra channel as the composite's transparency; a saved selection is ignored); DDS reads the top level of a 2D texture (smaller mip levels are not kept; no arrays, volumes or cube maps) and can write a full mip chain; KTX2 reads only a single-level 2D RGBA8 file; HEIC/HEIF reads the main still image (no bursts, Live Photo video or depth maps), and HDR photos (PQ/HLG) are refused rather than converted with wrong colors.
+Known limits: Windows only; animated GIF converts to video containers (still-image targets take static GIFs); animated WebP and TIFF files with several pages are refused, since only the first would be kept; EXR/HDR written to 8/16-bit formats is clamped to 0–1 (no tone mapping), and EXR values are copied as they are, without the sRGB curve, so data such as normal maps stays exact; embedded color profiles are kept in PNG, JPG, WebP and TIFF, not in AVIF; audio conversion does not carry tags (title, artist, album) or cover art yet; WAV holds at most 4 GiB; multi-layer PSD is read as its flattened composite (transparent only when the file marks its extra channel as the composite's transparency; a saved selection is ignored); DDS reads the top level of a 2D texture (smaller mip levels are not kept; no arrays, volumes or cube maps) and can write a full mip chain; KTX2 reads only a single-level 2D RGBA8 file; HEIC/HEIF reads the main still image (no bursts, Live Photo video or depth maps), and HDR photos (PQ/HLG, also in AVIF) are refused rather than converted with wrong colors.
+
+### PDF
+
+Open **PDF tools** under the queue, drop a PDF on the window, or open the conversion wheel over a PDF.
+
+| Tool | Result |
+|---|---|
+| PDF to images | One PNG, JPG or WebP per page, in a new folder, at 1 to 600 DPI |
+| Images to PDF | Up to 200 images as one PDF, one page each, in your order |
+| Merge PDFs, extract pages | A new PDF. Text stays text. Bookmarks, links, forms and signatures may be lost |
+| Extract text | A TXT file from the text layer. Scanned pages need OCR, which is not included |
+| Reduce file size | A rewritten copy, kept only when it is smaller |
+
+PDFs up to 256 MiB are read with [PDFium](https://pdfium.googlesource.com/pdfium/), which the installer carries. Password-protected files are refused. The command line and rename-to-convert do not read PDFs yet.
 
 ### Video
 
@@ -64,6 +82,23 @@ Video is about **not re-encoding**. Changing the container (MP4 ↔ MKV ↔ MOV,
 FFmpeg is **not in the installer**. The first time you convert a video, ZeroConverter asks, then downloads one pinned **LGPL** Windows build from GitHub (FFmpeg-Builds, formerly BtbN/FFmpeg-Builds), checks it against a pinned SHA-256 and keeps it in the app data folder. FFmpeg-Builds removes old builds after a while; when the pinned one is gone, the app downloads the project's current LGPL 8.1 build instead and checks it against the SHA-256 published with it. An `ffmpeg` and `ffprobe` already on `PATH` are used instead if no downloaded copy exists. Apart from that and the update check, nothing in the app touches the network. Renaming a video's extension in Explorer converts it too (rename-to-convert); if FFmpeg has not been downloaded yet, the rename is reverted with a notice.
 
 **H.264 without x264.** The build is LGPL, so it has no x264/x265. H.264 is encoded with whichever of NVENC, Intel QSV, AMD AMF, Windows Media Foundation (`h264_mf`) or OpenH264 the machine has, tried in that order. WebM uses libvpx-vp9. HEVC/H.264/AAC copied between containers are never re-encoded at all. Licensing details and the route table: [docs/VIDEO.md](docs/VIDEO.md).
+
+## Conversion wheel
+
+While ZeroConverter runs, also in the tray, open it over a file in Explorer or on the desktop:
+
+- **Middle mouse button:** click it on a file, then click a format. Or hold it, move towards a format and let go. Once you know the direction you no longer need to look.
+- **While dragging:** drag files, press Space, and drop them on a format.
+- **Keyboard:** point at a file and press `Alt+Q`.
+
+Each of these can be turned off or changed (the back or forward side button, another key) in Settings › Conversion wheel. A middle click that is not on a file reaches Explorer as before.
+
+- **Choose:** click a format, or drag towards it and let go.
+- **More options:** pause on a format, hold it or right-click it. The submenu opens at the pointer. Pull back the way you came to return, or click the middle for the default.
+- **Several files:** point at one of the selected files and the whole selection is converted. Any other file is converted on its own.
+- **Clipboard:** `Alt+V` in an Explorer folder or on the desktop converts a copied image or a screenshot and saves it there. Other programs keep their own `Alt+V`.
+
+Originals stay and existing files are never replaced. Files on network drives are not supported by the wheel.
 
 ## Rename to convert
 

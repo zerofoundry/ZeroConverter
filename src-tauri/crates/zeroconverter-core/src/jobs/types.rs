@@ -1,5 +1,7 @@
 use crate::conversion::types::{ConversionRequest, ConversionResult};
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +100,15 @@ pub struct JobProgress {
     pub percent: Option<f32>,
 }
 
+/// Set only at registration. Never infer the kind of output from client options.
+#[derive(Debug, Clone, Default)]
+pub(crate) enum JobKind {
+    #[default]
+    Single,
+    Folder,
+    Assembly(Arc<[PathBuf]>),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConversionJob {
     pub id: String,
@@ -106,6 +117,11 @@ pub struct ConversionJob {
     pub progress: JobProgress,
     pub failure: Option<JobFailure>,
     pub result: Option<ConversionResult>,
+    /// Ordered child paths, populated atomically with the successful folder result.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output_paths: Vec<String>,
+    #[serde(skip)]
+    pub(crate) kind: JobKind,
     pub reserved_output_path: Option<String>,
     /// The `submit_batch` call that created the job. Outputs written by one
     /// job of a batch are never replaced by a later job of the same batch.
@@ -120,6 +136,25 @@ pub struct ConversionJob {
 }
 
 impl ConversionJob {
+    pub fn is_folder(&self) -> bool {
+        matches!(self.kind, JobKind::Folder)
+    }
+
+    pub fn is_assembly(&self) -> bool {
+        matches!(self.kind, JobKind::Assembly(_))
+    }
+
+    /// Inputs in their original order, including intentional repetitions.
+    pub fn inputs(&self) -> impl Iterator<Item = &Path> {
+        let (single, ordered): (_, &[PathBuf]) = match &self.kind {
+            JobKind::Assembly(paths) => (None, paths),
+            _ => (Some(Path::new(&self.request.input_path)), &[]),
+        };
+        single
+            .into_iter()
+            .chain(ordered.iter().map(PathBuf::as_path))
+    }
+
     pub fn new(id: String, request: ConversionRequest) -> Self {
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -137,6 +172,8 @@ impl ConversionJob {
             },
             failure: None,
             result: None,
+            output_paths: Vec::new(),
+            kind: JobKind::Single,
             reserved_output_path: None,
             batch_id: None,
             input_released: false,

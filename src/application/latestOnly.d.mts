@@ -5,3 +5,11 @@ export interface LatestOnly {
 }
 
 export function createLatestOnly(): LatestOnly;
+
+export interface SnapshotReplay<T> {
+  begin(): void;
+  note(event: T): void;
+  end(): T[];
+}
+
+export function createSnapshotReplay<T>(): SnapshotReplay<T>;

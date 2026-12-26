@@ -44,7 +44,24 @@ function mapFfmpegStatus(raw: RawFfmpegStatus): FfmpegStatus {
  * Low-level transport gateway.
  * Zero logic, only mapping to Tauri transport primitives.
  */
+/** One opening of the wheel, as the native side captured it. */
+export interface WheelSource {
+  paths: string[];
+  /** The file under the pointer, when it was found. */
+  hit: string | null;
+  clipboard: boolean;
+  anchor: [number, number];
+  opened: number;
+  drag: boolean;
+  quiet: boolean;
+  /** The folder a clipboard picture goes to, when Alt+V was pressed in one. */
+  folder?: string | null;
+}
+
 export const converterGateway = {
+  wheelSource: () => transportInvoke<WheelSource>("wheel_source"),
+  wheelSubmit: (conversions: BatchItemRequest[], opened: number) =>
+    transportInvoke<string[]>("wheel_submit", { request: { conversions }, opened }),
   async getAppStatus() {
     return await transportInvoke<any>("get_app_status");
   },
@@ -96,10 +113,6 @@ export const converterGateway = {
 
   async listJobs(): Promise<JobStatusDto[]> {
     return await transportInvoke<JobStatusDto[]>("list_jobs");
-  },
-
-  async getJobStatus(jobId: string): Promise<JobStatusDto> {
-    return await transportInvoke<JobStatusDto>("get_job_status", { jobId });
   },
 
   async cancelJob(jobId: string): Promise<void> {

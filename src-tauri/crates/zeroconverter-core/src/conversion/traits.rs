@@ -26,6 +26,14 @@ impl ExecContext {
         self.token.as_ref().is_some_and(|t| t.is_cancelled())
     }
 
+    pub(crate) fn check_cancelled(&self) -> Result<(), AppError> {
+        if self.is_cancelled() {
+            Err(AppError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
     /// `percent` is 0..=100.
     pub fn report(&self, percent: f32, message: &str) {
         if let Some(progress) = &self.progress {

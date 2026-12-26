@@ -32,7 +32,7 @@ pub static PNG: ImageFormatModule = ImageFormatModule {
     sniff: |h| h.starts_with(&[0x89, 0x50, 0x4E, 0x47]),
     dimensions: |p| dimensions(p, ImageFormat::Png),
     decode: Some(|p| decode(p, ImageFormat::Png)),
-    encode: Some(|img, o| write_exif(&float_to_int(img, true), ImageFormat::Png, o)),
+    encode: Some(|img, o| write_tagged(&float_to_int(img, true), ImageFormat::Png, o)),
     options: &[],
 };
 
@@ -74,7 +74,7 @@ pub static TIFF: ImageFormatModule = ImageFormatModule {
     },
     dimensions: |p| dimensions(p, ImageFormat::Tiff),
     decode: Some(|p| decode(p, ImageFormat::Tiff)),
-    encode: Some(|img, _| write(&float_to_int(img, true), ImageFormat::Tiff)),
+    encode: Some(|img, o| write_tagged(&float_to_int(img, true), ImageFormat::Tiff, o)),
     options: &[],
 };
 
@@ -94,7 +94,7 @@ pub static ICO: ImageFormatModule = ImageFormatModule {
         let rgba = DynamicImage::ImageRgba8(float_to_int(img, false).to_rgba8());
         write(&rgba, ImageFormat::Ico)
     }),
-    options: &[],
+    options: &[&options::ICO_CROP],
 };
 
 /// GIF is read only, and only a single frame (validation refuses animation).
@@ -150,12 +150,31 @@ pub(crate) fn exif(path: &Path, format: ImageFormat) -> Option<Vec<u8>> {
     decoder.exif_metadata().ok().flatten()
 }
 
+/// The embedded colour profile of a JPEG, PNG, WebP or TIFF, when it is an
+/// RGB one and `img`, the decoded picture, has colour: a CMYK or gray
+/// profile does not describe the RGB values the outputs hold.
+pub(crate) fn rgb_profile(path: &Path, format: &str, img: &DynamicImage) -> Option<Vec<u8>> {
+    let format = match format {
+        "jpg" => ImageFormat::Jpeg,
+        "png" => ImageFormat::Png,
+        "webp" => ImageFormat::WebP,
+        "tiff" => ImageFormat::Tiff,
+        _ => return None,
+    };
+    let mut decoder = image::ImageReader::with_format(open(path).ok()?, format)
+        .into_decoder()
+        .ok()?;
+    let icc = decoder.icc_profile().ok().flatten()?;
+    // The header names the colour space at byte 16.
+    (img.color().has_color() && icc.get(16..20) == Some(b"RGB ")).then_some(icc)
+}
+
 /// A malformed EXIF block is ignored, as viewers do, rather than failing the file.
 pub(crate) fn orientation(decoder: &mut impl ImageDecoder) -> Orientation {
     decoder.orientation().unwrap_or(Orientation::NoTransforms)
 }
 
-fn swaps_axes(orientation: Orientation) -> bool {
+pub(crate) fn swaps_axes(orientation: Orientation) -> bool {
     matches!(
         orientation,
         Orientation::Rotate90
@@ -294,31 +313,42 @@ fn write(img: &DynamicImage, format: ImageFormat) -> Result<Vec<u8>, AppError> {
     Ok(out.into_inner())
 }
 
-/// `write`, carrying the source EXIF in PNG (`eXIf`) and lossless WebP.
-fn write_exif(
+/// `write`, carrying the source's EXIF (PNG, lossless WebP) and colour
+/// profile (those and TIFF).
+fn write_tagged(
     img: &DynamicImage,
     format: ImageFormat,
     options: &ImageOptions,
 ) -> Result<Vec<u8>, AppError> {
-    let Some(exif) = options.exif.clone() else {
-        return write(img, format);
-    };
-    let mut out = Vec::new();
+    fn tag(encoder: &mut impl ImageEncoder, options: &ImageOptions) {
+        if let Some(exif) = &options.exif {
+            let _ = encoder.set_exif_metadata(exif.clone());
+        }
+        if let Some(icc) = &options.icc {
+            let _ = encoder.set_icc_profile(icc.clone());
+        }
+    }
+    let mut out = Cursor::new(Vec::new());
     let written = match format {
         ImageFormat::Png => {
             let mut encoder = image::codecs::png::PngEncoder::new(&mut out);
-            let _ = encoder.set_exif_metadata(exif);
+            tag(&mut encoder, options);
             img.write_with_encoder(encoder)
         }
         ImageFormat::WebP => {
             let mut encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut out);
-            let _ = encoder.set_exif_metadata(exif);
+            tag(&mut encoder, options);
+            img.write_with_encoder(encoder)
+        }
+        ImageFormat::Tiff => {
+            let mut encoder = image::codecs::tiff::TiffEncoder::new(&mut out);
+            tag(&mut encoder, options);
             img.write_with_encoder(encoder)
         }
         _ => return write(img, format),
     };
     written.map_err(|e| AppError::Execute(format!("Failed to encode output image: {}", e)))?;
-    Ok(out)
+    Ok(out.into_inner())
 }
 
 /// Lossless (the `image` crate) unless lossy is asked for, then libwebp at
@@ -326,42 +356,63 @@ fn write_exif(
 fn encode_webp(img: &DynamicImage, options: &ImageOptions) -> Result<Vec<u8>, AppError> {
     let img = float_to_int(img, false);
     if !options.webp_lossy() {
-        return write_exif(&img, ImageFormat::WebP, options);
+        return write_tagged(&img, ImageFormat::WebP, options);
     }
     let webp = encode_webp_lossy(&img, options.quality)?;
-    Ok(match &options.exif {
-        Some(exif) => webp_add_exif(webp, exif, img.width(), img.height()),
-        None => webp,
-    })
+    let (icc, exif) = (options.icc.as_deref(), options.exif.as_deref());
+    Ok(webp_add_metadata(
+        webp,
+        icc,
+        exif,
+        img.width(),
+        img.height(),
+    ))
 }
 
-/// Adds an `EXIF` chunk to a libwebp file. A simple (`VP8 `) file becomes
-/// an extended one: a `VP8X` header first, flagging EXIF. Bytes that are not
-/// the RIFF layout libwebp writes come back unchanged.
-fn webp_add_exif(mut webp: Vec<u8>, exif: &[u8], width: u32, height: u32) -> Vec<u8> {
+/// Adds `ICCP` and `EXIF` chunks to a libwebp file. A simple (`VP8 `) file
+/// becomes an extended one: a `VP8X` header first, flagging what follows.
+/// Bytes that are not the RIFF layout libwebp writes come back unchanged.
+fn webp_add_metadata(
+    mut webp: Vec<u8>,
+    icc: Option<&[u8]>,
+    exif: Option<&[u8]>,
+    width: u32,
+    height: u32,
+) -> Vec<u8> {
+    const EXIF_FLAG: u8 = 0x08;
+    const ICC_FLAG: u8 = 0x20;
+    let added = icc.map_or(0, <[u8]>::len) + exif.map_or(0, <[u8]>::len);
     // The grown file must still fit RIFF's 32-bit size.
-    let fits = u32::try_from(webp.len() + exif.len() + 32).is_ok();
-    if !fits || webp.len() < 21 || &webp[..4] != b"RIFF" || &webp[8..12] != b"WEBP" {
+    let fits = u32::try_from(webp.len() + added + 64).is_ok();
+    if added == 0 || !fits || webp.len() < 30 || &webp[..4] != b"RIFF" || &webp[8..12] != b"WEBP" {
         return webp;
     }
-    const EXIF_FLAG: u8 = 0x08;
+    let flags = icc.map_or(0, |_| ICC_FLAG) | exif.map_or(0, |_| EXIF_FLAG);
     match &webp[12..16] {
-        b"VP8X" => webp[20] |= EXIF_FLAG,
+        b"VP8X" => webp[20] |= flags,
         b"VP8 " => {
             let mut vp8x = b"VP8X".to_vec();
             vp8x.extend_from_slice(&10u32.to_le_bytes());
-            vp8x.extend_from_slice(&[EXIF_FLAG, 0, 0, 0]);
+            vp8x.extend_from_slice(&[flags, 0, 0, 0]);
             vp8x.extend_from_slice(&(width - 1).to_le_bytes()[..3]);
             vp8x.extend_from_slice(&(height - 1).to_le_bytes()[..3]);
             webp.splice(12..12, vp8x);
         }
         _ => return webp,
     }
-    webp.extend_from_slice(b"EXIF");
-    webp.extend_from_slice(&(exif.len() as u32).to_le_bytes());
-    webp.extend_from_slice(exif);
-    if exif.len() % 2 == 1 {
-        webp.push(0);
+    let chunk = |id: &[u8; 4], data: &[u8]| {
+        let mut out = id.to_vec();
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(data);
+        out.resize(out.len().next_multiple_of(2), 0);
+        out
+    };
+    // The profile comes right after the 18-byte VP8X chunk, EXIF at the end.
+    if let Some(icc) = icc {
+        webp.splice(30..30, chunk(b"ICCP", icc));
+    }
+    if let Some(exif) = exif {
+        webp.extend(chunk(b"EXIF", exif));
     }
     let riff_len = (webp.len() - 8) as u32;
     webp[4..8].copy_from_slice(&riff_len.to_le_bytes());
@@ -409,6 +460,9 @@ fn encode_jpg(img: &DynamicImage, options: &ImageOptions) -> Result<Vec<u8>, App
     // One APP1 segment holds at most 65,533 bytes, `Exif\0\0` included.
     if let Some(exif) = options.exif.as_ref().filter(|e| e.len() <= 65_527) {
         let _ = encoder.set_exif_metadata(exif.clone());
+    }
+    if let Some(icc) = &options.icc {
+        let _ = encoder.set_icc_profile(icc.clone());
     }
     img.write_with_encoder(encoder)
         .map_err(|e| AppError::Execute(format!("Failed to encode JPEG output image: {}", e)))?;
