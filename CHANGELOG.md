@@ -10,7 +10,7 @@
 - **PDF tools**, in their own workspace under the queue and in the wheel: PDF pages to PNG, JPG or WebP, several images to one PDF in the order you choose, merge PDFs, extract pages, extract text, and reduce the file size without turning pages into pictures. Click page numbers, or press and sweep across them, to choose pages. Everything runs on your PC. The installer now carries the PDFium library for reading.
 - Each file in the queue can have its own target format. Tick several files to change them together.
 - Click the preview to open a viewer with zoom and arrow keys.
-- **What's New** opens once after the update, with a short trailer clip. The full trailer on YouTube and the Discord invite open only when you click them. Settings › About shows it again.
+- **What's New** opens once after the update. The trailer on YouTube and the Discord invite open only when you click them. Settings › About shows it again.
 - Closing ZeroConverter or installing an update while files are converting now asks first, then stops the work cleanly.
 - ICO output has size, fit and crop choices. Pictures larger than 256 px are fitted instead of refused, and the icon size no longer affects other pictures in the same batch.
 
