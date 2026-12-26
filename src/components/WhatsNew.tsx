@@ -8,7 +8,6 @@ import discord from "../assets/discord.svg";
 export function WhatsNew({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
-  const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState("");
   useEffect(() => {
     const dialog = ref.current;
@@ -30,21 +29,12 @@ export function WhatsNew({ onClose }: { onClose: () => void }) {
         </button>
       </header>
       <div className="px-6">
-        {playing ? (
-          <video className="w-full rounded-card bg-black" controls autoPlay muted playsInline
-            aria-label={t("news.trailer")} src="/whats-new-030.mp4" />
-        ) : (
-          <button type="button" onClick={() => setPlaying(true)} dir="ltr"
-            className="group relative flex h-[166px] w-full items-center justify-end overflow-hidden rounded-card pe-[6%]">
-            <img alt="" src="/whats-new-030.jpg" className="absolute inset-0 size-full object-cover" />
-            <span dir="auto" className="relative flex items-center gap-2 rounded-control bg-black/85 px-4 py-2.5 text-[13px] font-semibold text-white group-hover:bg-black">
-              <Play size={14} fill="currentColor" />{t("news.trailer")}
-            </span>
-          </button>
-        )}
-        <button type="button" onClick={() => openTrailer().catch(() => setFailed(trailerUrl))}
-          className="ms-auto mt-2 flex items-center gap-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary hover:underline">
-          {t("news.youtube")}<ArrowUpRight size={13} />
+        <button type="button" onClick={() => openTrailer().catch(() => setFailed(trailerUrl))} dir="ltr"
+          className="group relative mb-2 flex h-[166px] w-full items-center justify-end overflow-hidden rounded-card pe-[6%]">
+          <img alt="" src="/whats-new-030.jpg" className="absolute inset-0 size-full object-cover" />
+          <span dir="auto" className="relative flex items-center gap-2 rounded-control bg-black/85 px-4 py-2.5 text-[13px] font-semibold text-white group-hover:bg-black">
+            <Play size={14} fill="currentColor" />{t("news.youtube")}
+          </span>
         </button>
         <ul className="pb-2.5">
           {([[Mouse, "wheel"], [FileText, "pdf"], [Clipboard, "clipboard"]] as const).map(([Icon, id]) => (
