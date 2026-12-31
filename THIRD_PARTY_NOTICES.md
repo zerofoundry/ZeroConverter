@@ -34,7 +34,7 @@ ZeroConverter reads, merges and splits PDFs with **PDFium 153.0.7999.0** (`pdfiu
 
 ## HEIC/HEIF decoding: `heic-rs` (MIT OR Apache-2.0), built into the app
 
-ZeroConverter reads `.heic`, `.heif`, and `.hif` still images with [`heic-rs`](https://github.com/tbraun96/heic-rs) (`0.2.0`, `MIT OR Apache-2.0`, [crates.io](https://crates.io/crates/heic-rs)), a pure-Rust HEVC/HEIF decoder.
+ZeroConverter reads `.heic`, `.heif`, and `.hif` still images with [`heic-rs`](https://github.com/tbraun96/heic-rs) (`0.2.1`, `MIT OR Apache-2.0`, [crates.io](https://crates.io/crates/heic-rs)), a pure-Rust HEVC/HEIF decoder.
 
 - **Optional.** HEIC decoding is behind the `heic` Cargo feature (enabled by default). Building with `--no-default-features` compiles the engine and the command line without `heic-rs` and without HEIC/HEIF/HIF input support.
 - **Read-only / patent note.** ZeroConverter only decodes HEIC/HEIF inputs (`can_write` is `false`) and never encodes HEVC. HEVC (including HEIC) is a patent-encumbered format, and `heic-rs` grants no patent licence; in countries where HEVC decoding needs one, that is the responsibility of the person using the app. The feature can be left out of a build with `--no-default-features` (see above).
@@ -62,7 +62,7 @@ The four notification sounds (`src-tauri/assets/notification-*.wav`) were genera
 | `mp3lame-encoder`, `mp3lame-sys` | MP3 encoding | LGPL-3.0 |
 | `libwebp-sys` (libwebp, built from its bundled source) | Lossy WebP encoding | MIT (crate); libwebp BSD-3-Clause with Google's patent grant. Both texts (`vendor/COPYING` and `vendor/PATENTS`) are in `licenses/THIRD_PARTY_LICENSES.txt` |
 | `avif-parse`, `rav1d`, `yuv` | AVIF container parsing and pure-Rust AV1 decoding | MPL-2.0 (`avif-parse`), BSD-2-Clause (`rav1d`), BSD-3-Clause OR Apache-2.0 (`yuv`) |
-| `heic-rs` (`0.2.0`, [upstream](https://github.com/tbraun96/heic-rs)) | Pure-Rust HEIC/HEIF/HIF still-image decoding (optional `heic` Cargo feature, on by default) | MIT OR Apache-2.0 |
+| `heic-rs` (`0.2.1`, [upstream](https://github.com/tbraun96/heic-rs)) | Pure-Rust HEIC/HEIF/HIF still-image decoding (optional `heic` Cargo feature, on by default) | MIT OR Apache-2.0 |
 | `vorbis_rs` (`aotuv_lancer_vorbis_sys`, `ogg_next_sys`, built from bundled C source) | Ogg Vorbis encoding | BSD-3-Clause (`vorbis_rs`, libvorbis + aoTuV/Lancer, libogg; bundled `COPYING` texts are included in `licenses/THIRD_PARTY_LICENSES.txt`, and so is the `vorbis_rs` notice, which the crate does not publish and is kept in `licenses/notices/`) |
 
 This table lists the main dependencies, not every transitive one; `cargo license` in `src-tauri/` prints the full list for the locked versions. Preserve MPL notices and required source offers for any covered modified files. The complete [MPL-2.0 license text](licenses/MPL-2.0.txt) is included for reference; verify shipment of every license text applicable to the final bundle.
